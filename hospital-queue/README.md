@@ -37,6 +37,8 @@ average consult time ÷ number of doctors on duty.
 
 ### Seed setups
 - `python seed.py`: real start, no doctors or patients, only the reception login (default)
+- `python seed.py --clean`: keep your database and the staff you added, delete every patient,
+  visit and note and the demo doctors (Dr. Sharma, Dr. Iyer, ...)
 - `python seed.py --demo`: 2 general doctors sharing one queue + demo logins
 - `python seed.py --with-patients`: the same plus a morning of sample patients
 - `python seed.py --mixed --with-patients`: 1 general doctor + 1 paediatrician
@@ -47,10 +49,11 @@ average consult time ÷ number of doctors on duty.
 python -m venv venv
 venv\Scripts\activate          # Windows  (macOS/Linux: source venv/bin/activate)
 pip install -r requirements.txt
+python app.py                  # first run on a new database makes an empty clinic by itself
 python seed.py                 # resets the DB: empty clinic, only the reception login
                                #   (python seed.py --with-patients = demo doctors, patients, logins)
 python app.py                  # listens on 0.0.0.0:5000 and prints the links
-pytest                         # 90 tests
+pytest                         # 93 tests
 ```
 
 `seed.py` prints the demo logins. Change them before real use with the env vars
@@ -77,6 +80,9 @@ the patient's page; the patient sees finished notes in My Visits.
 **Doctors.** Reception edits a doctor with the pencil on Doctors & Rooms (name, room, type,
 login email, new password) and sets their status. Doctors only see their status; they can't
 change it. A specialist with patients still waiting can't change type until the queue is done.
+
+**Doctor off duty or on break.** Waiting patients see a banner on their token ("Dr. X is off
+duty now. Please ask at the reception desk."), and the reception queue marks those rows.
 
 **Reception tools.** The dashboard shows each doctor as Available / Attending (has a patient in
 the room) / On Break / Off Duty, with buttons to change it. Waiting patients can be removed from
