@@ -1,6 +1,6 @@
 """Reset and fill the database with sample data.
 
-    python seed.py                   # the doctor only
+    python seed.py                   # the two doctors only
     python seed.py --with-patients   # also a demo queue (needs queue_logic.create_token)
 
 Always wipes existing data first: the "one command to reset before the demo".
@@ -8,9 +8,14 @@ Always wipes existing data first: the "one command to reset before the demo".
 import argparse
 import db
 
-DOCTOR = {"name": "Dr. Mehta", "room": "Room 1", "token_prefix": "T", "avg_consult_min": 10}
+# (name, room, token_prefix, avg_consult_min)
+DOCTORS = [
+    ("Dr. Mehta", "Room 1", "A", 10),
+    ("Dr. Rao",   "Room 2", "B", 10),
+]
 
 # (name, phone, age, priority)  priority: 0 emergency, 1 senior, 2 normal
+# create_token auto-assigns the least busy available doctor, so these split between A and B.
 PATIENTS = [
     ("Anita Desai",  "9876543210", 67, 2),   # auto-upgraded to senior
     ("Rohan Verma",  "9876500001", 34, 2),
@@ -19,21 +24,22 @@ PATIENTS = [
     ("Meera Pillai", "9876500004", 72, 1),
     ("Arjun Das",    "9876500005", 8,  2),
     ("Vikram Patel", "9876500006", 51, 2),
+    ("Sana Sheikh",  "9876500007", 5,  2),
 ]
 
 
 def reset(conn):
     with db.transaction(conn):
-        for t in ("tokens", "patients", "doctor"):   # children first (foreign keys)
+        for t in ("tokens", "patients", "doctors"):   # children first (foreign keys)
             conn.execute(f"DELETE FROM {t}")
-        conn.execute("DELETE FROM sqlite_sequence")  # ids restart at 1
+        conn.execute("DELETE FROM sqlite_sequence")   # ids restart at 1
 
 
-def seed_doctor(conn):
+def seed_doctors(conn):
     with db.transaction(conn):
-        conn.execute(
-            "INSERT INTO doctor (id, name, room, token_prefix, avg_consult_min) "
-            "VALUES (1, :name, :room, :token_prefix, :avg_consult_min)", DOCTOR)
+        conn.executemany(
+            "INSERT INTO doctors (name, room, token_prefix, avg_consult_min) VALUES (?,?,?,?)",
+            DOCTORS)
 
 
 def seed_patients(conn):
@@ -41,7 +47,7 @@ def seed_patients(conn):
         from queue_logic import create_token
     except ImportError:
         raise SystemExit("--with-patients needs queue_logic.create_token (build step 3). "
-                         "The doctor was seeded; run again once it exists.")
+                         "The doctors were seeded; run again once it exists.")
     for name, phone, age, priority in PATIENTS:
         create_token(conn, name=name, phone=phone, age=age, priority=priority)
 
@@ -54,8 +60,8 @@ def main():
     conn = db.connect()
     db.init_db(conn)
     reset(conn)
-    seed_doctor(conn)
-    print(f"Seeded {DOCTOR['name']} into {db.DB_PATH}")
+    seed_doctors(conn)
+    print(f"Seeded {len(DOCTORS)} doctors into {db.DB_PATH}")
     if args.with_patients:
         seed_patients(conn)
         print(f"Registered {len(PATIENTS)} demo patients")

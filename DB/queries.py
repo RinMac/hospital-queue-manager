@@ -1,4 +1,4 @@
-"""Read-only views for the doctor panel, TV display and stats strip.
+"""Read-only views for the doctor panels, TV display and stats strip.
 
 Every function takes an open connection and returns plain dicts/lists,
 ready to pass to flask.jsonify(). Nothing here writes to the database.
@@ -9,9 +9,13 @@ import db
 PRIORITY_NAMES = {0: "emergency", 1: "senior", 2: "normal"}
 
 
-def _doctor(conn):
-    row = conn.execute("SELECT * FROM doctor WHERE id = 1").fetchone()
+def get_doctor(conn, doctor_id):
+    row = conn.execute("SELECT * FROM doctors WHERE id = ?", (doctor_id,)).fetchone()
     return dict(row) if row else None
+
+
+def list_doctors(conn):
+    return [dict(r) for r in conn.execute("SELECT * FROM doctors ORDER BY id")]
 
 
 def _token_row(r):
@@ -35,24 +39,26 @@ _TOKEN_SELECT = """
 """
 
 
-def doctor_queue(conn):
-    """Doctor panel: who is in the room, who is waiting (in call order), who was skipped."""
+def doctor_queue(conn, doctor_id):
+    """Doctor panel: who is in the room, who is waiting (in call order), who was skipped.
+    Returns None if the doctor does not exist (API should answer 404)."""
+    doctor = get_doctor(conn, doctor_id)
+    if doctor is None:
+        return None
     today = db.today()
 
     called = conn.execute(
-        _TOKEN_SELECT + " WHERE t.visit_date = ? AND t.status = 'called' ORDER BY t.id LIMIT 1",
-        (today,)).fetchone()
-
+        _TOKEN_SELECT + " WHERE t.doctor_id = ? AND t.visit_date = ? AND t.status = 'called' "
+        "ORDER BY t.id LIMIT 1", (doctor_id, today)).fetchone()
     waiting = conn.execute(
-        _TOKEN_SELECT + " WHERE t.visit_date = ? AND t.status = 'waiting' ORDER BY t.priority, t.id",
-        (today,)).fetchall()
-
+        _TOKEN_SELECT + " WHERE t.doctor_id = ? AND t.visit_date = ? AND t.status = 'waiting' "
+        "ORDER BY t.priority, t.id", (doctor_id, today)).fetchall()
     skipped = conn.execute(
-        _TOKEN_SELECT + " WHERE t.visit_date = ? AND t.status = 'skipped' ORDER BY t.id",
-        (today,)).fetchall()
+        _TOKEN_SELECT + " WHERE t.doctor_id = ? AND t.visit_date = ? AND t.status = 'skipped' "
+        "ORDER BY t.id", (doctor_id, today)).fetchall()
 
     return {
-        "doctor": _doctor(conn),
+        "doctor": doctor,
         "now_serving": _token_row(called) if called else None,
         "waiting": [_token_row(r) for r in waiting],
         "skipped": [_token_row(r) for r in skipped],
@@ -61,61 +67,75 @@ def doctor_queue(conn):
 
 
 def display_board(conn, recent_limit=5):
-    """TV screen: now serving, next 3, and recent calls.
+    """TV screen: per doctor, now serving + next 3; plus recent calls across the clinic.
 
     The page polls this every 3 seconds. A new (id, called_at) pair at the top
-    of recent_calls is the cue to speak "Token T-002, please go to Room 1".
+    of recent_calls is the cue to speak "Token A-002, please go to Room 1".
     """
     today = db.today()
-    doctor = _doctor(conn)
-
-    now_serving = conn.execute(
-        "SELECT token_no FROM tokens WHERE visit_date = ? AND status = 'called' "
-        "ORDER BY id LIMIT 1", (today,)).fetchone()
-
-    nxt = conn.execute(
-        "SELECT token_no, priority FROM tokens WHERE visit_date = ? AND status = 'waiting' "
-        "ORDER BY priority, id LIMIT 3", (today,)).fetchall()
+    doctors_out = []
+    for d in list_doctors(conn):
+        serving = conn.execute(
+            "SELECT token_no FROM tokens WHERE doctor_id = ? AND visit_date = ? "
+            "AND status = 'called' ORDER BY id LIMIT 1", (d["id"], today)).fetchone()
+        nxt = conn.execute(
+            "SELECT token_no, priority FROM tokens WHERE doctor_id = ? AND visit_date = ? "
+            "AND status = 'waiting' ORDER BY priority, id LIMIT 3", (d["id"], today)).fetchall()
+        doctors_out.append({
+            "id": d["id"],
+            "name": d["name"],
+            "room": d["room"],
+            "status": d["status"],
+            "now_serving": serving["token_no"] if serving else None,
+            "next": [r["token_no"] for r in nxt],
+            # lets the display highlight an emergency in the "next" list
+            "next_detail": [{"token_no": r["token_no"], "priority": r["priority"],
+                             "priority_name": PRIORITY_NAMES[r["priority"]]} for r in nxt],
+        })
 
     recent = conn.execute(
-        "SELECT id, token_no, called_at FROM tokens "
-        "WHERE visit_date = ? AND called_at IS NOT NULL "
-        "ORDER BY called_at DESC, id DESC LIMIT ?", (today, recent_limit)).fetchall()
+        "SELECT t.id, t.token_no, t.called_at, d.room FROM tokens t "
+        "JOIN doctors d ON d.id = t.doctor_id "
+        "WHERE t.visit_date = ? AND t.called_at IS NOT NULL "
+        "ORDER BY t.called_at DESC, t.id DESC LIMIT ?", (today, recent_limit)).fetchall()
 
-    room = doctor["room"] if doctor else None
     return {
-        "doctor": ({"name": doctor["name"], "room": room, "status": doctor["status"]}
-                   if doctor else None),
-        "now_serving": now_serving["token_no"] if now_serving else None,
-        "next": [r["token_no"] for r in nxt],
-        # lets the display highlight an emergency in the "next" list
-        "next_detail": [{"token_no": r["token_no"], "priority": r["priority"],
-                         "priority_name": PRIORITY_NAMES[r["priority"]]} for r in nxt],
-        "recent_calls": [{"id": r["id"], "token_no": r["token_no"], "room": room,
+        "doctors": doctors_out,
+        "recent_calls": [{"id": r["id"], "token_no": r["token_no"], "room": r["room"],
                           "called_at": r["called_at"]} for r in recent],
     }
 
 
-def stats_today(conn):
-    """Stats strip: counts by status, average wait and average consultation (minutes)."""
+def stats_today(conn, doctor_id=None):
+    """Stats strip: counts by status, average wait and average consultation (minutes).
+
+    doctor_id=None -> whole clinic (also returns a by_doctor breakdown);
+    doctor_id=N    -> just that doctor.
+    """
     today = db.today()
+    extra, params = "", [today]
+    if doctor_id is not None:
+        extra, params = " AND doctor_id = ?", [today, doctor_id]
 
     counts = {"waiting": 0, "called": 0, "done": 0, "skipped": 0}
     for r in conn.execute(
-            "SELECT status, COUNT(*) n FROM tokens WHERE visit_date = ? GROUP BY status", (today,)):
+            "SELECT status, COUNT(*) n FROM tokens WHERE visit_date = ?" + extra +
+            " GROUP BY status", params):
         counts[r["status"]] = r["n"]
 
     # wait = registered -> first called; consult = called -> completed
     # julianday difference is in days, so * 1440 gives minutes
     wait = conn.execute(
         "SELECT AVG((julianday(called_at) - julianday(created_at)) * 1440) a "
-        "FROM tokens WHERE visit_date = ? AND called_at IS NOT NULL", (today,)).fetchone()["a"]
+        "FROM tokens WHERE visit_date = ? AND called_at IS NOT NULL" + extra,
+        params).fetchone()["a"]
     consult = conn.execute(
         "SELECT AVG((julianday(completed_at) - julianday(called_at)) * 1440) a "
         "FROM tokens WHERE visit_date = ? AND status = 'done' "
-        "AND called_at IS NOT NULL AND completed_at IS NOT NULL", (today,)).fetchone()["a"]
+        "AND called_at IS NOT NULL AND completed_at IS NOT NULL" + extra,
+        params).fetchone()["a"]
 
-    return {
+    out = {
         "date": today,
         "total": sum(counts.values()),
         "waiting": counts["waiting"],
@@ -125,3 +145,11 @@ def stats_today(conn):
         "avg_wait_min": round(wait, 1) if wait is not None else None,
         "avg_consult_min": round(consult, 1) if consult is not None else None,
     }
+    if doctor_id is None:
+        out["by_doctor"] = [
+            {"doctor_id": d["id"], "name": d["name"],
+             "waiting": s["waiting"], "seen": s["seen"], "total": s["total"]}
+            for d in list_doctors(conn)
+            for s in [stats_today(conn, d["id"])]
+        ]
+    return out
