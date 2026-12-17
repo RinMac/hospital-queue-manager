@@ -4,7 +4,7 @@ import socket
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-DB_PATH = os.environ.get("QUEUE_DB_PATH", os.path.join(BASE_DIR, "hospital_queue.db"))
+DB_PATH = os.environ.get("QUEUE_DB_PATH", os.path.join(BASE_DIR, "careflow.db"))
 SCHEMA_PATH = os.path.join(BASE_DIR, "schema.sql")
 
 HOST = os.environ.get("QUEUE_HOST", "0.0.0.0")   # 0.0.0.0 = accept phones on the Wi-Fi

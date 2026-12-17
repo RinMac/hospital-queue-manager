@@ -339,15 +339,29 @@ def create_token(conn, data, base_url=None):
         return _token_dict(conn, repo.get_token(conn, token_id), base_url)
 
 
+def _patient_doctor_choice(conn, department_id, doctor_id):
+    """Patients may pick a specialist; in a shared (General) queue a picked
+    doctor is ignored, since whichever general doctor is free sees them."""
+    if doctor_id in (None, "") or department_id in (None, ""):
+        return None
+    try:
+        dep = repo.get_department(conn, int(department_id))
+    except (TypeError, ValueError):
+        return doctor_id
+    return None if dep is not None and is_shared(dep["code"]) else doctor_id
+
+
 def self_checkin(conn, data, base_url=None):
-    """Patient portal walk-in: same as reception, but a patient can't pick a
-    doctor or claim emergency (staff decide that). Age 60+ still becomes senior."""
+    """Patient portal walk-in: same as reception, but a patient can't claim
+    emergency (staff decide that). They may pick a specialist doctor; General
+    stays one shared queue. Age 60+ still becomes senior."""
     if not isinstance(data, dict):
         raise QueueError(400, "Request body must be a JSON object")
-    clean = {k: data.get(k) for k in ("name", "phone", "age", "gender", "department_id")}
+    clean = {k: data.get(k) for k in ("name", "phone", "age", "gender", "department_id", "doctor_id")}
     if not clean.get("phone"):
         raise QueueError(400, "phone is required")
     clean["priority"] = "normal"
+    clean["doctor_id"] = _patient_doctor_choice(conn, clean.get("department_id"), clean.get("doctor_id"))
     return create_token(conn, clean, base_url)
 
 
@@ -414,7 +428,8 @@ def my_tokens(conn, patient_id, base_url=None):
 
 def patient_take_token(conn, patient_id, data, base_url=None):
     """A logged-in patient joins a queue with their saved details. Like walk-in
-    check-in: no emergency, no doctor choice, one active token per day."""
+    check-in: no emergency, one active token per day. A specialist doctor can be
+    picked (doctor_id); General is one shared queue, so no doctor is picked there."""
     if not isinstance(data, dict):
         raise QueueError(400, "Request body must be a JSON object")
     today = _today()
@@ -425,6 +440,8 @@ def patient_take_token(conn, patient_id, data, base_url=None):
     return create_token(conn, {"name": p["name"], "phone": p["phone"], "age": p["age"],
                                "gender": p["gender"], "priority": "normal",
                                "department_id": data.get("department_id"),
+                               "doctor_id": _patient_doctor_choice(
+                                   conn, data.get("department_id"), data.get("doctor_id")),
                                "patient_id": patient_id}, base_url)
 
 

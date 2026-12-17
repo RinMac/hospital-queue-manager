@@ -152,7 +152,7 @@ def test_register_doctors_builds_queues(tmp_path, clock):
     client = login(create_app({"DB_PATH": path, "PUBLIC_BASE_URL": "http://x",
                                "TESTING": True}).test_client())
 
-    assert reg(client).status_code == 400                          # no doctors yet
+    assert reg(client).status_code == 409                          # no doctors yet
     a = client.post("/api/doctors", json={"name": "Dr. A", "room": "Room 1", "type": "general", "username": "doc1", "password": "secret1x"})
     b = client.post("/api/doctors", json={"name": "Dr. B", "room": "Room 2", "type": "General", "username": "doc2", "password": "secret2x"})
     assert a.status_code == 201 and a.get_json()["shared_queue"] is True

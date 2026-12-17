@@ -305,7 +305,7 @@
     $("skipped-list").innerHTML = q.skipped.map(function (t) {
       return '<div class="flex flex-wrap items-center justify-between gap-gutter-md p-gutter-md rounded border border-light-outline bg-light-surface-dim">' +
         '<div><p class="font-label text-label-lg text-light-primary tabular-nums">' + CF.esc(t.token_no + " • " + t.patient_name) + "</p>" +
-        '<p class="font-label text-label-md text-light-on-surface-variant">' + CF.esc([CF.ageGender(t), CF.phone(t.patient_phone), "Called at " + CF.time(t.called_at)].join(" • ")) + "</p></div>" +
+        '<p class="font-label text-label-md text-light-on-surface-variant">' + CF.esc([CF.ageGender(t), CF.phone(t.patient_phone), (t.called_at ? "Called at " + CF.time(t.called_at) : "Removed by reception")].join(" • ")) + "</p></div>" +
         '<button type="button" onclick="recallSkipped(' + t.id + ')" class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary font-label text-label-md">Recall to ' + (shared ? "Shared Queue" : "Queue") + "</button></div>";
     }).join("");
     $("no-skipped").hidden = q.skipped.length > 0;

@@ -284,12 +284,12 @@ def test_old_session_is_dropped_after_reset(tmp_path, clock):
     assert client.get("/").headers["Location"].endswith("/login")
 
 
-def test_empty_seed_has_only_reception():
+def test_empty_seed_has_no_accounts():
     import tempfile, os
     with tempfile.TemporaryDirectory() as d:
         c = db.connect(os.path.join(d, "e.db"))
         seed.seed_empty(c)
-        assert [u["role"] for u in c.execute("SELECT role FROM users")] == ["reception"]
+        assert c.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
         assert c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] == 0
         assert c.execute("SELECT COUNT(*) FROM patients").fetchone()[0] == 0
         c.close()
@@ -374,10 +374,43 @@ def test_waiting_patient_sees_doctor_off_duty(path):
 
 
 def test_first_run_creates_an_empty_clinic(tmp_path):
+    import config
     p = str(tmp_path / "new.db")
     c = new_client(p)
+    # nobody can sign in: there are no accounts at all
     r = c.post("/api/login", json={"username": seed.RECEPTION_LOGIN[0],
                                    "password": seed.RECEPTION_LOGIN[1], "role": "receptionist"})
-    assert r.status_code == 200
+    assert r.status_code == 401
+    # the receptionist signs up first, then everything is empty
+    r = c.post("/api/signup/staff", json={"email": "desk@myclinic.in", "password": "secret12",
+                                          "name": "Front Desk", "role": "reception",
+                                          "staff_code": config.STAFF_SIGNUP_CODE})
+    assert r.status_code in (200, 201), r.get_json()
     assert c.get("/api/departments").get_json()[0]["doctors"] == []
     assert c.get("/api/patients").get_json() == []
+
+
+def test_patient_can_pick_one_specialist(tmp_path):
+    import config
+    c = new_client(str(tmp_path / "s.db"))
+    c.post("/api/signup/staff", json={"email": "desk@myclinic.in", "password": "secret12",
+                                      "name": "Desk", "role": "reception",
+                                      "staff_code": config.STAFF_SIGNUP_CODE})
+    ids = []
+    for n, u in (("Dr. A", "a@x.in"), ("Dr. B", "b@x.in"), ("Dr. C", "c@x.in")):
+        r = c.post("/api/doctors", json={"name": n, "room": "1", "type": "Cardiology",
+                                         "username": u, "password": "secret12"})
+        assert r.status_code in (200, 201), r.get_json()
+        ids.append(r.get_json()["id"] if "id" in r.get_json() else r.get_json()["doctor"]["id"])
+    card = [d for d in c.get("/api/departments").get_json() if d["name"] == "Cardiology"][0]
+    walk = new_client(str(tmp_path / "s.db"))
+    t = walk.post("/api/checkin", json={"name": "Asha", "phone": "9876543210",
+                                        "department_id": card["id"], "doctor_id": ids[1]}).get_json()
+    assert t["doctor_name"] == "Dr. B"
+    # General stays one shared queue: a picked doctor there is ignored
+    gen = [d for d in c.get("/api/departments").get_json() if d["code"] == "GEN"][0]
+    c.post("/api/doctors", json={"name": "Dr. G", "room": "2", "type": "General",
+                                 "username": "g@x.in", "password": "secret12"})
+    r = walk.post("/api/checkin", json={"name": "Ravi", "phone": "9876543211",
+                                        "department_id": gen["id"], "doctor_id": ids[0]})
+    assert r.status_code == 201 and r.get_json()["doctor_name"] is None
