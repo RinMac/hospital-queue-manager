@@ -2,6 +2,8 @@
 
     python seed.py                   # real start: empty clinic, only the reception login.
                                      #   Reception then adds the doctors (+ button).
+    python seed.py --clean           # keep the database and the staff you added, but delete
+                                     #   every patient, visit and note, and the demo doctors
     python seed.py --demo            # demo: 2 general doctors sharing one queue + demo logins
     python seed.py --demo --mixed    # demo: 1 general doctor + 1 specialist
     python seed.py --with-patients   # demo plus a morning of sample patients
@@ -97,6 +99,40 @@ def seed_empty(conn):
     create_reception_login(conn)
 
 
+def demo_doctor_names():
+    names = {n for _, _, docs in DEPARTMENTS for n, _, _ in docs}
+    names |= {n for setup in CLINIC_SETUPS.values() for _, _, docs in setup for n, _, _ in docs}
+    return names
+
+
+def clean(conn):
+    """Start using the clinic for real without losing the staff accounts:
+    deletes all patients (and patient logins), tokens and notes, and the demo
+    doctors with their demo logins. Doctors and receptionists you added stay."""
+    db.init_schema(conn)
+    demo_logins = {doctor_username(n) for n in demo_doctor_names()} | {PATIENT_LOGIN[0]}
+    with db.transaction(conn):
+        conn.execute("DELETE FROM visit_notes")
+        conn.execute("DELETE FROM tokens")
+        conn.execute("DELETE FROM users WHERE role = 'patient'")
+        conn.execute("DELETE FROM patients")
+        demo_ids = []
+        for d in repo.list_doctors(conn):
+            user = repo.get_user_by_doctor(conn, d["id"])
+            if d["name"] in demo_doctor_names() and (user is None or user["username"] in demo_logins):
+                demo_ids.append(d["id"])
+        for doctor_id in demo_ids:
+            conn.execute("DELETE FROM users WHERE doctor_id = ?", (doctor_id,))
+            conn.execute("DELETE FROM doctors WHERE id = ?", (doctor_id,))
+        conn.execute("DELETE FROM departments WHERE code != 'GEN' AND id NOT IN "
+                     "(SELECT department_id FROM doctors)")
+        if repo.get_department_by_code(conn, "GEN") is None:
+            repo.insert_department(conn, "General", "GEN")
+        conn.execute("DELETE FROM sqlite_sequence WHERE name IN ('patients', 'tokens', 'visit_notes')")
+    create_reception_login(conn)
+    return len(demo_ids)
+
+
 def create_logins(conn):
     """Demo: reception account, one login per doctor (username = surname), a demo patient."""
     with db.transaction(conn):
@@ -167,6 +203,8 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--with-patients", action="store_true",
                         help="also register sample patients for the demo")
+    parser.add_argument("--clean", action="store_true",
+                        help="keep staff you added; delete all patients, visits, notes and demo doctors")
     parser.add_argument("--demo", action="store_true",
                         help="add demo doctors and logins (default: empty clinic)")
     parser.add_argument("--mixed", action="store_true",
@@ -176,6 +214,17 @@ def main():
     parser.add_argument("--db", default=config.DB_PATH, help="database file to reset")
     args = parser.parse_args()
 
+    if args.clean:
+        conn = db.connect(args.db)
+        try:
+            removed = clean(conn)
+            print(f"Cleaned {args.db}: no patients or visits left, {removed} demo doctor(s) removed.")
+            print("  Staff accounts kept:")
+            for u in conn.execute("SELECT username, role, display_name FROM users ORDER BY role, id"):
+                print(f"    {u['role']:<9} {u['username']:<30} ({u['display_name']})")
+        finally:
+            conn.close()
+        return
     for suffix in ("", "-journal", "-wal", "-shm"):
         if os.path.exists(args.db + suffix):
             os.remove(args.db + suffix)

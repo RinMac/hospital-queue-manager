@@ -133,7 +133,9 @@
         '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface">' + CF.esc(t.patient_name) + '</span></td>' +
         '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface-variant tabular-nums">' + CF.esc(t.patient_age == null ? "—" : t.patient_age) + '</span></td>' +
         '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface-variant">' + CF.esc(t.patient_gender || "—") + '</span></td>' +
-        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface">' + CF.esc(doctorLabel(t)) + '</span></td>' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface">' + CF.esc(doctorLabel(t)) + '</span>' +
+          (t.doctor_notice ? '<span class="block font-label text-label-sm ' + (t.doctor_notice.kind === "off" ? "text-emergency" : "text-light-on-waiting-container") + '">' +
+            (t.doctor_notice.kind === "off" ? "Doctor off duty" : "Doctor on break") + '</span>' : '') + '</td>' +
         '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface-variant tabular-nums">' + CF.time(t.created_at) + '</span></td>' +
         '<td class="px-gutter-md py-3.5 whitespace-nowrap">' + CF.tokenBadge(t) + '</td>' +
         '<td class="px-gutter-md py-3.5 text-right">' + action + '</td></tr>';

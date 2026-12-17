@@ -65,12 +65,46 @@
     if (names.length > 1) return names.slice(0, -1).join(", ") + " or " + names[names.length - 1];
     return "Next free doctor";
   }
+  // Banner for a waiting patient whose doctor is off duty / on break (set by reception)
+  function showDoctorNotice(t) {
+    var box = document.getElementById("doctor-notice");
+    if (!box) return;
+    var n = t.doctor_notice;
+    box.hidden = !n;
+    if (!n) return;
+    var off = n.kind === "off";
+    box.className = "rounded-lg p-gutter-md flex items-center gap-3 font-label text-label-lg " +
+      (off ? "bg-light-emergency-container text-light-on-emergency-container" : "bg-light-waiting-container text-light-on-waiting-container");
+    document.getElementById("doctor-notice-icon").textContent = off ? "event_busy" : "coffee";
+    document.getElementById("doctor-notice-text").textContent = n.text;
+  }
   // Dropdown label for a doctor type: "General: Dr. Sharma, Dr. Iyer",
   // "Paediatrics: Dr. Nair". Doctors who are off today are left out.
   function deptLabel(d) {
     var names = (d.doctors || []).filter(function (x) { return x.status !== "off"; })
       .map(function (x) { return x.name; });
     return d.name + (names.length ? ": " + names.join(", ") : "");
+  }
+  // Option text for the patient's "See a" dropdown
+  function deptOption(d) {
+    var on = (d.doctors || []).filter(function (x) { return x.status !== "off"; });
+    if (d.shared_queue)
+      return d.name + " doctor • " + on.length + " on duty • " + d.waiting_count + " waiting";
+    return d.name + " • " + (on.length ? on.map(function (x) { return x.name; }).join(", ") : "off duty") +
+      " • " + d.waiting_count + " waiting";
+  }
+  // The doctors of the chosen type, with their status, shown under the dropdown
+  function doctorListHtml(d) {
+    if (!d) return "";
+    var rows = (d.doctors || []).map(function (x) {
+      return '<li class="flex items-center justify-between gap-2 py-1.5">' +
+        '<span class="font-label text-label-md text-light-on-surface">' + esc(x.name) +
+        ' <span class="text-light-on-surface-variant">• ' + esc(x.room) + '</span></span>' + doctorStatusBadge(x.status) + '</li>';
+    }).join("");
+    return '<p class="font-label text-label-sm text-light-on-surface-variant">' +
+      (d.shared_queue ? "You join one shared queue: whichever doctor is free first will see you."
+                      : "You join this doctor's own queue.") + '</p>' +
+      '<ul class="divide-y divide-light-outline">' + rows + '</ul>';
   }
   function waitText(min) {
     if (min == null) return "—";
@@ -165,7 +199,7 @@
 
   window.CF = {
     api: api, esc: esc, time: time, dateLabel: dateLabel, nowLabel: nowLabel, phone: phone,
-    waitText: waitText, doctorText: doctorText, deptLabel: deptLabel, initials: initials, ageGender: ageGender, statusBadge: statusBadge, tokenBadge: tokenBadge,
+    waitText: waitText, doctorText: doctorText, deptOption: deptOption, doctorListHtml: doctorListHtml, showDoctorNotice: showDoctorNotice, deptLabel: deptLabel, initials: initials, ageGender: ageGender, statusBadge: statusBadge, tokenBadge: tokenBadge,
     priorityBadge: priorityBadge, doctorStatusBadge: doctorStatusBadge, toast: toast,
     poll: poll, logout: logout,
   };

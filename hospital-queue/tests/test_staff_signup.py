@@ -335,3 +335,39 @@ def test_medical_notes(path):
     assert seen[0]["id"] == tok["id"] and seen[0]["note"]["diagnosis"] == "Viral fever"
     # patients can't touch notes endpoints
     assert anon.get(f"/api/tokens/{tok['id']}/notes").status_code == 403
+
+
+def test_clean_keeps_real_staff_and_drops_demo_data(path):
+    from conftest import login
+    rec = login(new_client(path))
+    rec.post("/api/doctors", json={"name": "Dr. Soham", "room": "1", "type": "general",
+                                   "username": "soham@careflow.clinic", "password": "secret12"})
+    rec.post("/api/tokens", json={"name": "Asha"})
+    c = db.connect(path)
+    assert seed.clean(c) == 2                       # Sharma and Iyer
+    assert c.execute("SELECT COUNT(*) FROM patients").fetchone()[0] == 0
+    assert c.execute("SELECT COUNT(*) FROM tokens").fetchone()[0] == 0
+    assert [r["name"] for r in c.execute("SELECT name FROM doctors")] == ["Dr. Soham"]
+    roles = sorted(r["username"] for r in c.execute("SELECT username FROM users"))
+    assert roles == ["reception@careflow.clinic", "soham@careflow.clinic"]
+    c.close()
+    assert dept_names(new_client(path)) == ["General"]
+
+
+def test_waiting_patient_sees_doctor_off_duty(path):
+    from conftest import login
+    rec = login(new_client(path))
+    tok = rec.post("/api/tokens", json={"name": "Asha"}).get_json()
+    view = lambda: new_client(path).get(f"/api/tokens/{tok['public_code']}").get_json()
+    assert view()["doctor_notice"] is None
+    rec.patch("/api/doctors/1", json={"status": "break"}); rec.patch("/api/doctors/2", json={"status": "break"})
+    assert view()["doctor_notice"]["kind"] == "break"
+    rec.patch("/api/doctors/1", json={"status": "off"}); rec.patch("/api/doctors/2", json={"status": "off"})
+    assert view()["doctor_notice"]["kind"] == "off"
+    # specialist: notice names the doctor
+    rec.patch("/api/doctors/2", json={"type": "Dermatology", "status": "available"})
+    dep = next(d for d in rec.get("/api/departments").get_json() if d["name"] == "Dermatology")
+    t2 = rec.post("/api/tokens", json={"name": "Ravi", "department_id": dep["id"]}).get_json()
+    rec.patch("/api/doctors/2", json={"status": "off"})
+    n = new_client(path).get(f"/api/tokens/{t2['public_code']}").get_json()["doctor_notice"]
+    assert n["kind"] == "off" and "Dr. Iyer" in n["text"]

@@ -193,11 +193,32 @@ def _token_dict(conn, token, base_url=None, with_position=True):
         # Not assigned yet: the doctor is decided when someone calls them.
         d["doctor_id"] = d["doctor_name"] = d["room"] = None
         # who might see them: the doctors of this type who are on duty today
-        d["possible_doctors"] = [doc["name"] for doc in repo.list_doctors(conn, token["department_id"])
-                                 if doc["status"] != "off"]
+        doctors = repo.list_doctors(conn, token["department_id"])
+        d["possible_doctors"] = [doc["name"] for doc in doctors if doc["status"] != "off"]
+    d["doctor_notice"] = None
+    if token["status"] == "waiting":
+        n = _doctor_notice(d, token, doctors if d["shared_queue"] else None)
+        d["doctor_notice"] = {"kind": n[0], "text": n[1]} if n else None
     if with_position:
         d["people_ahead"], d["eta_min"] = _position(conn, token)
     return d
+
+
+def _doctor_notice(d, token, shared_doctors):
+    """What a waiting patient should know when reception has set their doctor
+    off duty or on break (None when all is normal)."""
+    if shared_doctors is not None:
+        statuses = [doc["status"] for doc in shared_doctors]
+        if not any(s != "off" for s in statuses):
+            return ("off", "No doctor is on duty right now. Please ask at the reception desk.")
+        if "available" not in statuses:
+            return ("break", "The doctors are on a short break. Your place in the queue is kept.")
+        return None
+    if token["doctor_status"] == "off":
+        return ("off", f"{token['doctor_name']} is off duty now. Please ask at the reception desk.")
+    if token["doctor_status"] == "break":
+        return ("break", f"{token['doctor_name']} is on a short break. Your place in the queue is kept.")
+    return None
 
 
 def _shared_waiting(conn, doctor, today):

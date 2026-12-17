@@ -63,6 +63,7 @@
             <select id="w-dept" class="{{ input_cls }}"></select>
           </label>
         </div>
+        <div id="w-doctors" hidden class="rounded border border-light-outline bg-light-surface-dim px-3 py-2"></div>
         <p class="font-label text-label-sm text-light-on-surface-variant">For an emergency, please go straight to the reception desk.</p>
         <p id="w-error" hidden role="alert" class="px-3 py-2 rounded bg-light-emergency-container text-light-on-emergency-container font-label text-label-md"></p>
         <button id="w-submit" type="submit" class="w-full mt-1 inline-flex items-center justify-center gap-2 px-gutter-md py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary disabled:opacity-60 font-label text-label-lg transition-colors duration-state-change">
@@ -97,12 +98,23 @@
     }).join("");
   }
 
+  var walkDeps = [];
+  function showWalkDoctors() {
+    var box = $("w-doctors"); if (!box) return;
+    var d = walkDeps.filter(function (x) { return String(x.id) === $("w-dept").value; })[0];
+    box.innerHTML = CF.doctorListHtml(d); box.hidden = !d;
+  }
+  $("w-dept").addEventListener("change", showWalkDoctors);
+
   async function loadDepartments() {
+    var keep = $("w-dept").value;
     var deps = await CF.api("/api/departments");
     var open = deps.filter(function (d) { return d.doctors.some(function (x) { return x.status !== "off"; }); });
     $("w-dept").innerHTML = open.map(function (d) {
-      return '<option value="' + d.id + '">' + CF.esc(CF.deptLabel(d)) + " (" + d.waiting_count + " waiting)</option>";
+      return '<option value="' + d.id + '">' + CF.esc(CF.deptOption(d)) + "</option>";
     }).join("") || '<option value="">Clinic closed</option>';
+    if (keep && open.some(function (d) { return String(d.id) === keep; })) $("w-dept").value = keep;
+    walkDeps = open; showWalkDoctors();
     $("open-pill").textContent = open.length ? "Open" : "Closed";
     $("w-submit").disabled = !open.length;
   }
@@ -130,6 +142,6 @@
   });
 
   showMine();
-  loadDepartments().catch(function (e) { CF.toast(e.message, "error"); });
+  CF.poll(loadDepartments, 10000);   // doctors added / set off duty show up on their own
 </script>
 {% endblock %}

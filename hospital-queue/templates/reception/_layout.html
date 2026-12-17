@@ -94,10 +94,13 @@
   // Header pill: how many rooms are active right now
   window.updateHeader = function (departments) {
     var doctors = [].concat.apply([], departments.map(function (d) { return d.doctors; }));
-    var active = doctors.filter(function (d) { return d.status === "available"; }).length;
-    document.getElementById("hdr-status").textContent =
-      (active ? "Clinic Open • " + active + " Room" + (active === 1 ? "" : "s") + " Active" : "No Doctors Available");
-    document.getElementById("hdr-dot").className = "w-2 h-2 rounded-full " + (active ? "bg-success" : "bg-waiting");
+    var onDuty = doctors.filter(function (d) { return d.status !== "off"; });
+    var onBreak = onDuty.filter(function (d) { return d.status === "break"; }).length;
+    var n = onDuty.length;
+    document.getElementById("hdr-status").textContent = !doctors.length ? "No doctors added yet"
+      : n ? "Clinic Open • " + n + " Doctor" + (n === 1 ? "" : "s") + " On Duty" + (onBreak ? " (" + onBreak + " on break)" : "")
+      : "All Doctors Off Duty";
+    document.getElementById("hdr-dot").className = "w-2 h-2 rounded-full " + (n > onBreak ? "bg-success" : "bg-waiting");
   };
 </script>
 {% endblock %}

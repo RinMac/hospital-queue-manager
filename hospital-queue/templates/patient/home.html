@@ -4,6 +4,7 @@
 {% block content %}
 <!-- Active token (today) -->
 <section id="active" hidden class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+  <div id="doctor-notice" hidden role="status" class="rounded-lg p-gutter-md flex items-center gap-3 font-label text-label-lg"><span id="doctor-notice-icon" class="material-symbols-outlined text-[22px]" aria-hidden="true">info</span><span id="doctor-notice-text"></span></div>
   <div id="called-banner" hidden role="alert" class="bg-light-primary text-light-on-primary rounded-lg p-gutter-md flex items-center gap-3">
     <span class="material-symbols-outlined text-[28px]" aria-hidden="true">campaign</span>
     <div><p class="font-headline text-headline-md">It's your turn</p><p id="called-text" class="font-label text-label-lg"></p></div>
@@ -35,6 +36,7 @@
       <span class="font-label text-label-md text-light-on-surface">See a</span>
       <select id="t-dept" class="{{ input_cls }}"></select>
     </label>
+    <div id="t-doctors" class="rounded border border-light-outline bg-light-surface-dim px-3 py-2"></div>
     <p class="font-label text-label-sm text-light-on-surface-variant">For an emergency, please go straight to the reception desk.</p>
     <p id="t-error" hidden role="alert" class="px-3 py-2 rounded bg-light-emergency-container text-light-on-emergency-container font-label text-label-md"></p>
     <button id="t-submit" type="submit" class="w-full inline-flex items-center justify-center gap-2 px-gutter-md py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary disabled:opacity-60 font-label text-label-lg">
@@ -59,6 +61,7 @@
     $("a-wait").textContent = t.status === "called" ? "Now" : CF.waitText(t.eta_min);
     $("a-doctor").textContent = CF.doctorText(t);
     $("a-room").textContent = t.room || "Shown when called";
+    CF.showDoctorNotice(t);
     $("called-banner").hidden = t.status !== "called";
     $("called-text").textContent = "Please go to " + (t.room || "the consultation room") + ".";
     if (t.status === "called" && lastStatus && lastStatus !== "called" && navigator.vibrate) navigator.vibrate([300, 150, 300]);
@@ -67,15 +70,25 @@
 
   async function showTake() {
     $("active").hidden = true; $("take").hidden = false;
-    if (deptsLoaded) return;
+    $("doctor-notice").hidden = true;
+    var keep = $("t-dept").value;
     var deps = await CF.api("/api/departments");
     var open = deps.filter(function (d) { return d.doctors.some(function (x) { return x.status !== "off"; }); });
     $("t-dept").innerHTML = open.map(function (d) {
-      return '<option value="' + d.id + '">' + CF.esc(CF.deptLabel(d)) + " (" + d.waiting_count + " waiting)</option>";
+      return '<option value="' + d.id + '">' + CF.esc(CF.deptOption(d)) + "</option>";
     }).join("") || '<option value="">Clinic closed right now</option>';
+    if (keep && open.some(function (d) { return String(d.id) === keep; })) $("t-dept").value = keep;
+    openDeps = open; showDoctors();
     $("t-submit").disabled = !open.length;
-    deptsLoaded = true;
   }
+
+  var openDeps = [];
+  function showDoctors() {
+    var d = openDeps.filter(function (x) { return String(x.id) === $("t-dept").value; })[0];
+    $("t-doctors").innerHTML = CF.doctorListHtml(d);
+    $("t-doctors").hidden = !d;
+  }
+  $("t-dept").addEventListener("change", showDoctors);
 
   async function refresh() {
     var mine = await CF.api("/api/my/tokens");
