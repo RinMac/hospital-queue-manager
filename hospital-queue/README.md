@@ -49,10 +49,11 @@ average consult time ÷ number of doctors on duty.
 python -m venv venv
 venv\Scripts\activate          # Windows  (macOS/Linux: source venv/bin/activate)
 pip install -r requirements.txt
+python app.py                  # first run on a new database makes an empty clinic by itself
 python seed.py                 # resets the DB: empty clinic, only the reception login
                                #   (python seed.py --with-patients = demo doctors, patients, logins)
 python app.py                  # listens on 0.0.0.0:5000 and prints the links
-pytest                         # 92 tests
+pytest                         # 93 tests
 ```
 
 `seed.py` prints the demo logins. Change them before real use with the env vars

@@ -371,3 +371,13 @@ def test_waiting_patient_sees_doctor_off_duty(path):
     rec.patch("/api/doctors/2", json={"status": "off"})
     n = new_client(path).get(f"/api/tokens/{t2['public_code']}").get_json()["doctor_notice"]
     assert n["kind"] == "off" and "Dr. Iyer" in n["text"]
+
+
+def test_first_run_creates_an_empty_clinic(tmp_path):
+    p = str(tmp_path / "new.db")
+    c = new_client(p)
+    r = c.post("/api/login", json={"username": seed.RECEPTION_LOGIN[0],
+                                   "password": seed.RECEPTION_LOGIN[1], "role": "receptionist"})
+    assert r.status_code == 200
+    assert c.get("/api/departments").get_json()[0]["doctors"] == []
+    assert c.get("/api/patients").get_json() == []
