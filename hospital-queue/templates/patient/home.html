@@ -72,21 +72,20 @@
     $("active").hidden = true; $("take").hidden = false;
     $("doctor-notice").hidden = true;
     var keep = $("t-dept").value;
-    var deps = await CF.api("/api/departments");
-    var open = deps.filter(function (d) { return d.doctors.some(function (x) { return x.status !== "off"; }); });
-    $("t-dept").innerHTML = open.map(function (d) {
-      return '<option value="' + d.id + '">' + CF.esc(CF.deptOption(d)) + "</option>";
+    var open = CF.queueChoices(await CF.api("/api/departments"));
+    $("t-dept").innerHTML = open.map(function (c) {
+      return '<option value="' + c.value + '">' + CF.esc(c.label) + "</option>";
     }).join("") || '<option value="">Clinic closed right now</option>';
-    if (keep && open.some(function (d) { return String(d.id) === keep; })) $("t-dept").value = keep;
+    if (keep && open.some(function (c) { return c.value === keep; })) $("t-dept").value = keep;
     openDeps = open; showDoctors();
     $("t-submit").disabled = !open.length;
   }
 
   var openDeps = [];
   function showDoctors() {
-    var d = openDeps.filter(function (x) { return String(x.id) === $("t-dept").value; })[0];
-    $("t-doctors").innerHTML = CF.doctorListHtml(d);
-    $("t-doctors").hidden = !d;
+    var c = openDeps.filter(function (x) { return x.value === $("t-dept").value; })[0];
+    $("t-doctors").innerHTML = CF.choiceHtml(c);
+    $("t-doctors").hidden = !c;
   }
   $("t-dept").addEventListener("change", showDoctors);
 
@@ -100,7 +99,7 @@
     e.preventDefault();
     $("t-error").hidden = true; $("t-submit").disabled = true;
     try {
-      var t = await CF.api("/api/my/tokens", { method: "POST", body: { department_id: $("t-dept").value } });
+      var t = await CF.api("/api/my/tokens", { method: "POST", body: CF.choiceBody($("t-dept").value) });
       CF.toast("Token " + t.token_no + " is yours");
       showActive(t);
     } catch (err) { $("t-error").textContent = err.message; $("t-error").hidden = false; }

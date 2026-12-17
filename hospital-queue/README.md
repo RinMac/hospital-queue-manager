@@ -49,14 +49,20 @@ average consult time ÷ number of doctors on duty.
 python -m venv venv
 venv\Scripts\activate          # Windows  (macOS/Linux: source venv/bin/activate)
 pip install -r requirements.txt
-python app.py                  # first run on a new database makes an empty clinic by itself
-python seed.py                 # resets the DB: empty clinic, only the reception login
+python app.py                  # a new database starts empty: no accounts, no doctors, no patients
+python seed.py                 # resets careflow.db to that empty clinic
                                #   (python seed.py --with-patients = demo doctors, patients, logins)
 python app.py                  # listens on 0.0.0.0:5000 and prints the links
-pytest                         # 93 tests
+pytest                         # 94 tests
 ```
 
-`seed.py` prints the demo logins. Change them before real use with the env vars
+**Starting from zero.** The app starts with no accounts at all. The receptionist signs up
+first at `/signup/staff` (Staff Sign Up under the Receptionist tab, staff code
+`CAREFLOW-STAFF`, change it with `QUEUE_STAFF_CODE`), then adds each doctor with the +
+button and hands over their email and password. Patients create their own account at `/signup`.
+The database file is `careflow.db`; an older `hospital_queue.db` is no longer used.
+
+With `--demo` / `--with-patients`, `seed.py` prints the demo logins. Change them before real use with the env vars
 `QUEUE_RECEPTION_PASSWORD`, `QUEUE_DOCTOR_PASSWORD` and `QUEUE_PATIENT_PASSWORD`, then re-seed.
 The staff sign-up code is `CAREFLOW-STAFF`; set `QUEUE_STAFF_CODE` to your own before real use.
 
@@ -89,15 +95,18 @@ the room) / On Break / Off Duty, with buttons to change it. Waiting patients can
 the list (tap Remove twice); removed and skipped patients can be recalled. Click a patient in the
 Patient Directory to see their details, app account and visit history.
 
+**Patient doctor dropdown.** General is one choice (shared queue). Every specialist is
+their own choice, e.g. "Dr. Anil • Cardiology", and the patient joins that doctor's line.
+
 **Doctor on the token.** Once called, the patient's token shows the assigned doctor and room.
 While waiting in the shared General queue it shows the on-duty general doctors
 ("Dr. Sharma or Dr. Iyer"), because whoever is free first calls them.
 
-| Who | Open | Login |
-|---|---|---|
-| Receptionist | `http://<laptop-ip>:5000/` | `reception@careflow.clinic` / `reception123` |
-| Doctor | same login page, lands on their own console | `sharma@careflow.clinic`, `iyer@careflow.clinic` / `doctor123` |
-| Patient | same login page, lands on My Token / My Visits / Profile | `patient@careflow.clinic` / `patient123`, or Create Account at `/signup` |
+| Who | Open | Login (real use) | Demo login (`seed.py --demo` only) |
+|---|---|---|---|
+| Receptionist | `http://<laptop-ip>:5000/` | signs up at `/signup/staff` | `reception@careflow.clinic` / `reception123` |
+| Doctor | same login page, lands on their own console | made by reception | `sharma@careflow.clinic`, `iyer@careflow.clinic` / `doctor123` |
+| Patient | same login page, lands on My Token / My Visits / Profile | Create Account at `/signup` | `patient@careflow.clinic` / `patient123` |
 | Walk-in patient | `/checkin`, or scan the QR from reception | none |
 | Waiting-room TV | `/display` (click "Turn On Voice Calls" once) | none |
 
@@ -162,7 +171,7 @@ checkin, token by code, display, login, signup. Staff routes need a reception or
 | `GET/PATCH /api/my/profile` | `name, phone, age, gender` | the patient's saved details |
 | `GET /api/my/tokens` · `POST /api/my/tokens` | `department_id?` | visit history / 201 + today's token (one active token per day, normal priority) |
 | `POST /api/logout` · `GET /api/me` | – | – / the logged-in user |
-| `POST /api/checkin` | `name, phone, age, gender?, department_id` | 201 + token (patient self check-in; no emergency, no doctor choice) |
+| `POST /api/checkin` | `name, phone, age, gender?, department_id` | 201 + token (patient self check-in; no emergency; `doctor_id` picks a specialist, ignored for General) |
 | `GET /api/tokens` | `?date=` | all of the day's tokens for the reception table |
 | `GET /api/patients` | `?q=` name, phone or `PT-0042` | returning patients with `last_visit` |
 | `GET /qr/<code>.svg` | – | QR image of the tracking link |

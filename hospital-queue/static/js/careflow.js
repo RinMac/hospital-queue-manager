@@ -93,6 +93,37 @@
     return d.name + " • " + (on.length ? on.map(function (x) { return x.name; }).join(", ") : "off duty") +
       " • " + d.waiting_count + " waiting";
   }
+  // One dropdown choice per doctor, except shared (General) queues, which stay one
+  // choice because whichever general doctor is free first sees the patient.
+  // value is "<department_id>" or "<department_id>:<doctor_id>".
+  function queueChoices(deps) {
+    var out = [];
+    (deps || []).forEach(function (d) {
+      var on = (d.doctors || []).filter(function (x) { return x.status !== "off"; });
+      if (!on.length) return;
+      if (d.shared_queue) {
+        out.push({ value: String(d.id), label: deptOption(d), dept: d, doctor: null });
+        return;
+      }
+      on.forEach(function (x) {
+        out.push({ value: d.id + ":" + x.id, dept: d, doctor: x,
+          label: x.name + " • " + d.name + (x.status === "break" ? " • on break" : "") +
+                 " • " + x.waiting_count + " waiting" });
+      });
+    });
+    return out;
+  }
+  function choiceBody(value) {
+    var parts = String(value || "").split(":");
+    var body = { department_id: parts[0] };
+    if (parts[1]) body.doctor_id = parts[1];
+    return body;
+  }
+  function choiceHtml(c) {
+    if (!c) return "";
+    if (!c.doctor) return doctorListHtml(c.dept);
+    return doctorListHtml({ shared_queue: false, doctors: [c.doctor] });
+  }
   // The doctors of the chosen type, with their status, shown under the dropdown
   function doctorListHtml(d) {
     if (!d) return "";
@@ -103,7 +134,7 @@
     }).join("");
     return '<p class="font-label text-label-sm text-light-on-surface-variant">' +
       (d.shared_queue ? "You join one shared queue: whichever doctor is free first will see you."
-                      : "You join this doctor's own queue.") + '</p>' +
+: "You join this doctor's own queue: only this doctor will see you.") + '</p>' +
       '<ul class="divide-y divide-light-outline">' + rows + '</ul>';
   }
   function waitText(min) {
@@ -199,7 +230,7 @@
 
   window.CF = {
     api: api, esc: esc, time: time, dateLabel: dateLabel, nowLabel: nowLabel, phone: phone,
-    waitText: waitText, doctorText: doctorText, deptOption: deptOption, doctorListHtml: doctorListHtml, showDoctorNotice: showDoctorNotice, deptLabel: deptLabel, initials: initials, ageGender: ageGender, statusBadge: statusBadge, tokenBadge: tokenBadge,
+    waitText: waitText, doctorText: doctorText, deptOption: deptOption, doctorListHtml: doctorListHtml, queueChoices: queueChoices, choiceBody: choiceBody, choiceHtml: choiceHtml, showDoctorNotice: showDoctorNotice, deptLabel: deptLabel, initials: initials, ageGender: ageGender, statusBadge: statusBadge, tokenBadge: tokenBadge,
     priorityBadge: priorityBadge, doctorStatusBadge: doctorStatusBadge, toast: toast,
     poll: poll, logout: logout,
   };

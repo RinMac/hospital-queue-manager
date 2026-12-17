@@ -91,12 +91,13 @@ def create_reception_login(conn):
 
 
 def seed_empty(conn):
-    """A fresh clinic: the General doctor type (no doctors yet) and the reception login."""
+    """A fresh clinic with no people at all: only the General doctor type.
+    The receptionist signs up at /signup/staff, adds the doctors, and patients
+    sign up themselves."""
     db.init_schema(conn)
     with db.transaction(conn):
         if repo.get_department_by_code(conn, "GEN") is None:
             repo.insert_department(conn, "General", "GEN")
-    create_reception_login(conn)
 
 
 def demo_doctor_names():
@@ -243,7 +244,7 @@ def main():
         if args.with_patients:
             print(f"  patients today: {q.stats_today(conn)['registered']}")
         print("\n  Logins (change before real use):" if args.demo or args.with_patients or args.mixed
-              or args.hospital else "\n  Login (set QUEUE_RECEPTION_PASSWORD before seeding to change it):")
+              or args.hospital else "\n  No accounts yet. The receptionist signs up at /signup/staff.")
         for u in conn.execute("SELECT username, role, display_name FROM users ORDER BY id"):
             pw = {"reception": RECEPTION_LOGIN[1], "doctor": DOCTOR_PASSWORD,
                   "patient": PATIENT_LOGIN[1]}[u["role"]]

@@ -28,12 +28,12 @@ def create_app(overrides=None):
     conn = db.connect(app.config["DB_PATH"])
     try:
         db.init_schema(conn)
-        # First run on a new database: an empty clinic with only the reception
-        # login, so unzipping and running app.py is enough to start.
-        if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
+        # New database: an empty clinic with no accounts (only the General
+        # doctor type), so unzipping and running app.py is enough to start.
+        if conn.execute("SELECT COUNT(*) FROM departments").fetchone()[0] == 0:
             import seed
             seed.seed_empty(conn)
-            app.config["FIRST_RUN"] = True
+        app.config["FIRST_RUN"] = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
     finally:
         conn.close()
 
@@ -80,10 +80,9 @@ if __name__ == "__main__":
         print("\n  !! QR codes are OFF: the 'segno' package is missing."
               "\n  !! Stop the server and run:  pip install -r requirements.txt")
     if application.config.get("FIRST_RUN"):
-        import seed
-        print("\n  New empty clinic created. Sign in as reception:"
-              f"\n    {seed.RECEPTION_LOGIN[0]} / {seed.RECEPTION_LOGIN[1]}"
-              "\n  then add the doctors with the + button.")
+        print("\n  No accounts yet. The receptionist signs up first:"
+              f"\n    {config.PUBLIC_BASE_URL}/signup/staff   (staff code: {config.STAFF_SIGNUP_CODE})"
+              "\n  then adds the doctors with the + button. Patients sign up at /signup.")
     print(f"\n  Login     : {config.PUBLIC_BASE_URL}/login")
     print(f"  Reception : {config.PUBLIC_BASE_URL}/reception")
     print(f"  Display   : {config.PUBLIC_BASE_URL}/display")

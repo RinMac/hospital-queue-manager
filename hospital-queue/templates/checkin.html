@@ -101,19 +101,18 @@
   var walkDeps = [];
   function showWalkDoctors() {
     var box = $("w-doctors"); if (!box) return;
-    var d = walkDeps.filter(function (x) { return String(x.id) === $("w-dept").value; })[0];
-    box.innerHTML = CF.doctorListHtml(d); box.hidden = !d;
+    var c = walkDeps.filter(function (x) { return x.value === $("w-dept").value; })[0];
+    box.innerHTML = CF.choiceHtml(c); box.hidden = !c;
   }
   $("w-dept").addEventListener("change", showWalkDoctors);
 
   async function loadDepartments() {
     var keep = $("w-dept").value;
-    var deps = await CF.api("/api/departments");
-    var open = deps.filter(function (d) { return d.doctors.some(function (x) { return x.status !== "off"; }); });
-    $("w-dept").innerHTML = open.map(function (d) {
-      return '<option value="' + d.id + '">' + CF.esc(CF.deptOption(d)) + "</option>";
+    var open = CF.queueChoices(await CF.api("/api/departments"));
+    $("w-dept").innerHTML = open.map(function (c) {
+      return '<option value="' + c.value + '">' + CF.esc(c.label) + "</option>";
     }).join("") || '<option value="">Clinic closed</option>';
-    if (keep && open.some(function (d) { return String(d.id) === keep; })) $("w-dept").value = keep;
+    if (keep && open.some(function (c) { return c.value === keep; })) $("w-dept").value = keep;
     walkDeps = open; showWalkDoctors();
     $("open-pill").textContent = open.length ? "Open" : "Closed";
     $("w-submit").disabled = !open.length;
@@ -128,7 +127,8 @@
     try {
       var t = await CF.api("/api/checkin", { method: "POST", body: {
         name: $("w-name").value, phone: phone, age: $("w-age").value,
-        gender: $("w-gender").value, department_id: $("w-dept").value,
+        gender: $("w-gender").value, department_id: CF.choiceBody($("w-dept").value).department_id,
+        doctor_id: CF.choiceBody($("w-dept").value).doctor_id,
       }});
       var list = myTokens().filter(function (x) { return x.date === today(); });
       list.unshift({ code: t.public_code, token_no: t.token_no, date: today() });
