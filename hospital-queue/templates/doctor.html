@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+{% block title %}Doctor — Consultation &amp; Queue{% endblock %}
+{% set tab_on = "px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md" %}
+{% set tab_off = "px-3 py-1.5 rounded text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-md" %}
+{% block body %}
+<div class="min-h-screen flex">
+  <!-- Doctor Sidebar -->
+  <aside class="w-60 shrink-0 bg-light-surface border-r border-light-outline min-h-screen hidden lg:flex flex-col justify-between p-gutter-md">
+    <div class="flex flex-col gap-gutter-lg">
+      <div class="flex items-center gap-3 px-2 py-1">
+        <div class="w-9 h-9 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">medical_services</span>
+        </div>
+        <div>
+          <span class="font-headline text-title-md text-light-on-surface block leading-none">CareFlow</span>
+          <span class="font-label text-label-sm text-light-on-surface-variant">Doctor Console</span>
+        </div>
+      </div>
+      <nav aria-label="Doctor navigation" class="flex flex-col gap-1">
+        {% for tab, icon, label in [("console", "dashboard", "Dashboard"), ("queue", "format_list_numbered", "My Queue"), ("skipped", "person_off", "Skipped Patients")] %}
+        <button type="button" data-nav="{{ tab }}" onclick="switchDocTab('{{ tab }}')" class="flex items-center gap-3 px-3 py-2.5 rounded font-label text-label-md text-left">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{{ icon }}</span>
+          <span>{{ label }}</span>
+        </button>
+        {% endfor %}
+        {% if user.role == "reception" %}
+        <a href="{{ url_for('pages.reception_doctors') }}" class="flex items-center gap-3 px-3 py-2.5 rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-md">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+          <span>Back to Reception</span>
+        </a>
+        {% endif %}
+      </nav>
+    </div>
+    <div class="pt-gutter-md border-t border-light-outline flex items-center justify-between gap-2 px-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div id="side-initials" class="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-label text-label-sm shrink-0"></div>
+        <div class="min-w-0">
+          <p id="side-name" class="font-label text-label-md text-light-on-surface leading-tight truncate"></p>
+          <p id="side-sub" class="font-label text-label-sm text-light-on-surface-variant truncate"></p>
+        </div>
+      </div>
+      <button type="button" onclick="CF.logout()" aria-label="Sign out" class="p-1.5 rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <!-- Top Bar with Availability Controls -->
+    <header class="bg-light-surface border-b border-light-outline px-gutter-lg py-3 flex flex-wrap items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-3">
+        <span id="hdr-room" class="font-label text-label-md text-light-on-surface"></span>
+      </div>
+      <div class="flex items-center gap-2" role="group" aria-label="Doctor availability controls">
+        <span class="font-label text-label-sm text-light-on-surface-variant mr-1">Availability:</span>
+        <button type="button" onclick="setAvailability('available')" id="avail-available">Available</button>
+        <button type="button" onclick="setAvailability('break')" id="avail-break">On Break</button>
+        <button type="button" onclick="setAvailability('off')" id="avail-off">Off</button>
+        <button type="button" onclick="CF.logout()" aria-label="Sign out" class="lg:hidden ml-1 p-1.5 rounded border border-light-outline text-light-on-surface-variant hover:bg-light-surface-container">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 p-gutter-lg max-w-7xl w-full mx-auto flex flex-col gap-gutter-lg">
+      <!-- View Switcher Tabs -->
+      <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+        <div>
+          <h1 id="greeting" class="font-headline text-headline-lg text-light-on-surface"></h1>
+          <p id="subtitle" class="font-body text-body-md text-light-on-surface-variant mt-1"></p>
+        </div>
+        <div class="inline-flex rounded-lg border border-light-outline bg-light-surface p-1 gap-1" role="tablist">
+          <button type="button" role="tab" onclick="switchDocTab('console')" id="tab-console">Main Console</button>
+          <button type="button" role="tab" onclick="switchDocTab('queue')" id="tab-queue">Detailed Queue</button>
+          <button type="button" role="tab" onclick="switchDocTab('skipped')" id="tab-skipped">Skipped</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: MAIN CONSOLE -->
+      <div id="view-console" class="flex flex-col gap-gutter-lg">
+        <section class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+          <article class="bg-light-surface border border-light-outline rounded-lg p-gutter-md flex items-center justify-between">
+            <span id="wait-label" class="font-label text-label-md text-light-on-surface-variant">Waiting in Queue</span>
+            <p id="doc-wait-count" class="font-headline text-headline-lg text-light-on-surface tabular-nums">–</p>
+          </article>
+          <article class="bg-light-surface border border-light-outline rounded-lg p-gutter-md flex items-center justify-between">
+            <span class="font-label text-label-md text-light-on-surface-variant">Completed Today</span>
+            <p id="doc-done-count" class="font-headline text-headline-lg text-light-on-surface tabular-nums">–</p>
+          </article>
+        </section>
+
+        <!-- Current Patient Card -->
+        <section class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between">
+            <h2 class="font-headline text-headline-md text-light-on-surface">Current Patient</h2>
+            <span id="cur-status-badge"></span>
+          </header>
+
+          <div id="cur-box" class="bg-light-primary-container rounded-lg p-gutter-lg flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+            <div>
+              <span class="font-label text-label-sm text-light-on-primary-container">CURRENT TOKEN</span>
+              <p id="cur-token" class="font-display text-token-display text-light-on-primary-container tabular-nums">—</p>
+            </div>
+            <div class="sm:text-right">
+              <p id="cur-patient" class="font-headline text-headline-md text-light-on-primary-container">No patient called</p>
+              <p id="cur-detail" class="font-label text-label-md text-light-on-surface-variant">Press Call Next Patient to start</p>
+            </div>
+          </div>
+
+          <footer class="flex flex-wrap items-center gap-gutter-sm pt-2 border-t border-light-outline">
+            <button id="btn-next" type="button" onclick="callNextPatient()" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary disabled:opacity-60 font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">campaign</span>
+              <span>Call Next Patient</span>
+            </button>
+            <button id="btn-done" type="button" onclick="completeCurrentVisit()" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-surface text-light-primary border border-light-outline-strong hover:bg-light-primary-container disabled:opacity-50 font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>
+              <span>Complete Visit</span>
+            </button>
+            <button id="btn-skip" type="button" onclick="skipCurrentPatient()" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded text-light-on-surface-variant hover:bg-light-surface-container disabled:opacity-50 font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">skip_next</span>
+              <span>Skip (not present)</span>
+            </button>
+          </footer>
+        </section>
+
+        <section class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+          <button type="button" onclick="switchDocTab('queue')" class="bg-light-surface border border-light-outline hover:border-light-primary rounded-lg p-gutter-md flex items-center justify-between text-left transition-colors duration-state-change">
+            <div>
+              <p class="font-title text-title-md text-light-on-surface">Detailed Queue &amp; Patient Info</p>
+              <p class="font-label text-label-sm text-light-on-surface-variant">View waiting patients, gender, age &amp; consultation metrics</p>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">arrow_forward</span>
+          </button>
+          <button type="button" onclick="switchDocTab('skipped')" class="bg-light-surface border border-light-outline hover:border-light-primary rounded-lg p-gutter-md flex items-center justify-between text-left transition-colors duration-state-change">
+            <div>
+              <p class="font-title text-title-md text-light-on-surface">Skipped Patients</p>
+              <p class="font-label text-label-sm text-light-on-surface-variant">Review missed calls and recall patients to queue</p>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">arrow_forward</span>
+          </button>
+        </section>
+      </div>
+
+      <!-- TAB 2: DETAILED QUEUE -->
+      <div id="view-queue" hidden class="flex flex-col gap-gutter-lg">
+        <section class="grid grid-cols-1 sm:grid-cols-4 gap-gutter-md">
+          {% for id, label in [("m-total", "Total Patients Today"), ("m-done", "Completed Visits"), ("m-wait", "Waiting in Queue"), ("m-avg", "Avg Consultation")] %}
+          <article class="bg-light-surface border border-light-outline rounded-lg p-gutter-md">
+            <span class="font-label text-label-sm text-light-on-surface-variant">{{ label }}</span>
+            <p id="{{ id }}" class="font-headline text-headline-lg text-light-on-surface tabular-nums mt-1">–</p>
+          </article>
+          {% endfor %}
+        </section>
+        <section class="bg-light-surface border border-light-outline rounded-lg overflow-hidden">
+          <div class="px-gutter-md py-3 border-b border-light-outline flex items-center justify-between">
+            <h2 id="queue-title" class="font-headline text-headline-md text-light-on-surface">Queue — Detailed View</h2>
+            <button type="button" onclick="switchDocTab('console')" class="font-label text-label-sm text-light-primary hover:underline">← Back to Main Console</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container border-b border-light-outline">
+                <tr>
+                  {% for h in ["Token", "Patient Name", "Age / Gender", "Phone", "Reg. Time", "Status"] %}
+                  <th scope="col" class="px-gutter-md py-3 font-label text-label-md text-light-on-surface-variant">{{ h }}</th>
+                  {% endfor %}
+                </tr>
+              </thead>
+              <tbody id="upcoming-tbody" class="divide-y divide-light-outline"></tbody>
+            </table>
+          </div>
+          <p id="no-waiting" hidden class="px-gutter-md py-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">Nobody is waiting.</p>
+        </section>
+      </div>
+
+      <!-- TAB 3: SKIPPED PATIENTS -->
+      <div id="view-skipped" hidden class="flex flex-col gap-gutter-md">
+        <div class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between border-b border-light-outline pb-3">
+            <h2 class="font-headline text-headline-md text-light-on-surface">Skipped Patients</h2>
+            <button type="button" onclick="switchDocTab('console')" class="font-label text-label-sm text-light-primary hover:underline">← Back to Main Console</button>
+          </div>
+          <div id="skipped-list" class="flex flex-col gap-gutter-md"></div>
+          <p id="no-skipped" hidden class="font-body text-body-md text-light-on-surface-variant text-center py-4">No skipped patients.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var DOCTOR_ID = {{ doctor_id }};
+  var TAB_ON = {{ tab_on|tojson }}, TAB_OFF = {{ tab_off|tojson }};
+  var state = null, tab = "console", busy = false;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function switchDocTab(t) {
+    tab = t;
+    ["console", "queue", "skipped"].forEach(function (x) {
+      $("view-" + x).hidden = x !== t;
+      $("tab-" + x).className = x === t ? TAB_ON : TAB_OFF;
+    });
+    document.querySelectorAll("[data-nav]").forEach(function (b) {
+      b.className = "flex items-center gap-3 px-3 py-2.5 rounded font-label text-left " + (b.dataset.nav === t
+        ? "bg-light-primary text-light-on-primary text-label-lg"
+        : "text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface text-label-md");
+    });
+  }
+
+  function paintAvailability(status) {
+    ["available", "break", "off"].forEach(function (s) {
+      $("avail-" + s).className = s === status
+        ? "px-3 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm border border-light-primary"
+        : "px-3 py-1.5 rounded-full bg-light-surface text-light-on-surface-variant font-label text-label-sm border border-light-outline hover:bg-light-surface-container";
+    });
+  }
+
+  function render(q, stats) {
+    state = q;
+    var d = q.doctor, shared = q.shared_queue;
+    var queueName = shared ? "Shared Clinic Queue" : "My Queue";
+    var h = new Date().getHours();
+    $("greeting").textContent = (h < 12 ? "Good Morning" : h < 17 ? "Good Afternoon" : "Good Evening") + ", " + d.name;
+    $("subtitle").textContent = d.room + " • " + queueName;
+    $("hdr-room").textContent = "Consultation " + d.room + " • " + queueName;
+    $("side-initials").textContent = CF.initials(d.name);
+    $("side-name").textContent = d.name;
+    $("side-sub").textContent = d.room;
+    paintAvailability(d.status);
+
+    $("wait-label").textContent = "Waiting in " + (shared ? "Shared Queue" : "My Queue");
+    $("doc-wait-count").textContent = q.waiting.length;
+    $("doc-done-count").textContent = q.done_count;
+    $("tab-queue").textContent = "Detailed Queue (" + q.waiting.length + ")";
+    $("tab-skipped").textContent = "Skipped (" + q.skipped.length + ")";
+
+    var cur = q.now_serving;
+    if (cur) {
+      $("cur-status-badge").innerHTML = CF.statusBadge("called");
+      $("cur-token").textContent = cur.token_no;
+      $("cur-patient").textContent = cur.patient_name;
+      $("cur-detail").innerHTML = CF.esc(d.room + " • " + CF.ageGender(cur)) + " " + CF.priorityBadge(cur.priority);
+      $("cur-box").className = $("cur-box").className.replace(/bg-light-\S+-container/, cur.priority === "emergency" ? "bg-light-emergency-container" : "bg-light-primary-container");
+    } else {
+      $("cur-status-badge").innerHTML = "";
+      $("cur-token").textContent = "—";
+      $("cur-patient").textContent = "No patient called";
+      $("cur-detail").textContent = q.waiting.length ? "Press Call Next Patient to start" : "Nobody is waiting right now";
+      $("cur-box").className = $("cur-box").className.replace(/bg-light-\S+-container/, "bg-light-primary-container");
+    }
+    $("btn-done").disabled = $("btn-skip").disabled = !cur;
+    $("btn-next").disabled = d.status === "off";
+
+    var mine = stats.doctors.filter(function (s) { return s.id === DOCTOR_ID; })[0] || {};
+    $("m-total").textContent = q.done_count + q.waiting.length + q.skipped.length + (cur ? 1 : 0);
+    $("m-done").textContent = q.done_count;
+    $("m-wait").textContent = q.waiting.length;
+    $("m-avg").textContent = Math.round(mine.avg_consult_min != null ? mine.avg_consult_min : d.avg_consult_min) + " min";
+    $("queue-title").textContent = queueName + " — Detailed View";
+
+    $("upcoming-tbody").innerHTML = q.waiting.map(function (t) {
+      return "<tr>" +
+        '<td class="px-gutter-md py-3.5 font-label text-label-lg text-light-primary tabular-nums">' + CF.esc(t.token_no) + " " + CF.priorityBadge(t.priority) + "</td>" +
+        '<td class="px-gutter-md py-3.5 font-body text-body-md text-light-on-surface">' + CF.esc(t.patient_name) + "</td>" +
+        '<td class="px-gutter-md py-3.5 font-body text-body-md text-light-on-surface-variant tabular-nums">' + CF.esc(CF.ageGender(t)) + "</td>" +
+        '<td class="px-gutter-md py-3.5 font-body text-body-md text-light-on-surface-variant tabular-nums">' + CF.esc(CF.phone(t.patient_phone)) + "</td>" +
+        '<td class="px-gutter-md py-3.5 font-body text-body-md text-light-on-surface-variant tabular-nums">' + CF.time(t.created_at) + "</td>" +
+        '<td class="px-gutter-md py-3.5">' + CF.statusBadge(t.status) + "</td></tr>";
+    }).join("");
+    $("no-waiting").hidden = q.waiting.length > 0;
+
+    $("skipped-list").innerHTML = q.skipped.map(function (t) {
+      return '<div class="flex flex-wrap items-center justify-between gap-gutter-md p-gutter-md rounded border border-light-outline bg-light-surface-dim">' +
+        '<div><p class="font-label text-label-lg text-light-primary tabular-nums">' + CF.esc(t.token_no + " • " + t.patient_name) + "</p>" +
+        '<p class="font-label text-label-md text-light-on-surface-variant">' + CF.esc([CF.ageGender(t), CF.phone(t.patient_phone), "Called at " + CF.time(t.called_at)].join(" • ")) + "</p></div>" +
+        '<button type="button" onclick="recallSkipped(' + t.id + ')" class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary font-label text-label-md">Recall to ' + (shared ? "Shared Queue" : "Queue") + "</button></div>";
+    }).join("");
+    $("no-skipped").hidden = q.skipped.length > 0;
+  }
+
+  async function refresh() {
+    var r = await Promise.all([CF.api("/api/doctors/" + DOCTOR_ID + "/queue"), CF.api("/api/stats")]);
+    render(r[0], r[1]);
+  }
+
+  async function act(fn) {
+    if (busy) return;
+    busy = true;
+    try { await fn(); await refresh(); }
+    catch (e) { CF.toast(e.message, "error"); }
+    finally { busy = false; }
+  }
+
+  function callNextPatient() {
+    act(async function () {
+      var r = await CF.api("/api/doctors/" + DOCTOR_ID + "/next", { method: "POST" });
+      CF.toast(r.now_serving ? "Calling " + r.now_serving.token_no + " — " + r.now_serving.patient_name : "Queue is empty");
+    });
+  }
+  function completeCurrentVisit() {
+    if (!state || !state.now_serving) return;
+    act(function () { return CF.api("/api/tokens/" + state.now_serving.id + "/done", { method: "POST" }); });
+  }
+  function skipCurrentPatient() {
+    if (!state || !state.now_serving) return;
+    act(function () { return CF.api("/api/tokens/" + state.now_serving.id + "/skip", { method: "POST" }); });
+  }
+  function recallSkipped(id) {
+    act(function () { return CF.api("/api/tokens/" + id + "/recall", { method: "POST" }); });
+  }
+  function setAvailability(status) {
+    act(function () { return CF.api("/api/doctors/" + DOCTOR_ID, { method: "PATCH", body: { status: status } }); });
+  }
+
+  switchDocTab("console");
+  CF.poll(refresh, 4000);
+</script>
+{% endblock %}

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Your Token — CareFlow Clinic{% endblock %}
+{% block body %}
+<div class="min-h-screen max-w-md mx-auto flex flex-col bg-light-surface-dim">
+  {% with subtitle=None, badge='<span id="live-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm"><span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span><span id="live-text">Auto-refreshing</span></span>' %}
+    {% include "_patient_header.html" %}
+  {% endwith %}
+
+  <main class="flex-1 p-gutter-md flex flex-col gap-gutter-md">
+    <!-- Called banner -->
+    <section id="called-banner" hidden role="alert" class="bg-light-primary text-light-on-primary rounded-lg p-gutter-lg flex items-center gap-gutter-md">
+      <span class="material-symbols-outlined text-[32px]" aria-hidden="true">campaign</span>
+      <div>
+        <p class="font-headline text-headline-md">It's your turn</p>
+        <p id="called-text" class="font-label text-label-lg"></p>
+      </div>
+    </section>
+
+    <!-- Digital Token Card -->
+    <section class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between">
+        <span class="font-label text-label-sm text-light-on-surface-variant">TOKEN NUMBER</span>
+        <span id="status-badge" role="status"></span>
+      </div>
+
+      <div id="token-box" class="bg-light-primary-container rounded-lg p-gutter-md text-center flex flex-col gap-1">
+        <p id="token-no" class="font-display text-token-display-mobile text-light-on-primary-container tabular-nums">…</p>
+        <p id="token-sub" class="font-label text-label-md text-light-on-surface-variant"></p>
+      </div>
+
+      <!-- Queue Progress Bar -->
+      <div id="progress" class="flex flex-col gap-1.5">
+        <div class="flex justify-between font-label text-label-sm">
+          <span class="text-light-on-surface-variant">Queue Progress</span>
+          <span id="ahead-text" class="text-light-primary tabular-nums"></span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-light-surface-container overflow-hidden">
+          <div id="bar" class="h-full bg-light-primary rounded-full transition-all duration-surface-enter" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- Key Details Grid -->
+      <dl class="grid grid-cols-2 gap-gutter-md pt-3 border-t border-light-outline">
+        <div>
+          <dt class="font-label text-label-sm text-light-on-surface-variant">Assigned Doctor</dt>
+          <dd id="d-doctor" class="font-label text-label-lg text-light-on-surface mt-0.5"></dd>
+        </div>
+        <div>
+          <dt class="font-label text-label-sm text-light-on-surface-variant">Consultation Room</dt>
+          <dd id="d-room" class="font-label text-label-lg text-light-on-surface mt-0.5"></dd>
+        </div>
+        <div>
+          <dt class="font-label text-label-sm text-light-on-surface-variant">Currently Serving</dt>
+          <dd id="d-serving" class="font-label text-label-lg text-light-primary mt-0.5 tabular-nums"></dd>
+        </div>
+        <div>
+          <dt class="font-label text-label-sm text-light-on-surface-variant">Estimated Wait</dt>
+          <dd id="d-wait" class="font-label text-label-lg text-light-on-surface mt-0.5 tabular-nums"></dd>
+        </div>
+      </dl>
+
+      <p id="note" class="font-label text-label-sm text-light-on-surface-variant bg-light-surface-dim rounded p-2.5"></p>
+    </section>
+
+    <div class="flex items-center justify-between px-1">
+      <a href="{{ url_for('pages.checkin') }}" class="font-label text-label-md text-light-primary hover:underline">← Back to Clinic Portal</a>
+      <button type="button" onclick="refresh(true)" class="inline-flex items-center gap-1 font-label text-label-md text-light-primary">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">refresh</span>
+        <span id="refresh-label">Refresh</span>
+      </button>
+    </div>
+  </main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var CODE = {{ public_code|tojson }};
+  var $ = function (id) { return document.getElementById(id); };
+  var lastStatus = null;
+
+  // Remember how many were ahead at first sight, to draw the progress bar.
+  function startAhead(now) {
+    var key = "cf-start-" + CODE, v = parseInt(localStorage.getItem(key), 10);
+    if (isNaN(v) || now > v) { v = now; localStorage.setItem(key, v); }
+    return v;
+  }
+
+  function render(t) {
+    $("status-badge").innerHTML = CF.statusBadge(t.status);
+    $("token-no").textContent = t.token_no;
+    $("token-sub").innerHTML = CF.esc(t.department_name + (t.shared_queue ? " • Shared Queue" : "") +
+      (t.doctor_name ? " • " + t.doctor_name : "")) + " " + CF.priorityBadge(t.priority);
+    $("d-doctor").textContent = CF.doctorText(t);
+    $("d-room").textContent = t.room || "Shown when called";
+    var serving = Array.isArray(t.now_serving) ? t.now_serving.join(", ") : t.now_serving;
+    $("d-serving").textContent = serving || "—";
+
+    var waiting = t.status === "waiting";
+    $("progress").hidden = !waiting;
+    if (waiting) {
+      var start = startAhead(t.people_ahead);
+      $("ahead-text").textContent = t.people_ahead === 0 ? "You're next" : t.people_ahead + " Patient" + (t.people_ahead === 1 ? "" : "s") + " Ahead";
+      $("bar").style.width = (start ? Math.round(100 * (start - t.people_ahead) / (start + 1)) + 8 : 92) + "%";
+    }
+    $("d-wait").textContent = waiting ? CF.waitText(t.eta_min) : t.status === "called" ? "Now" : "—";
+
+    var notes = {
+      waiting: "Wait time is approximate and improves as real visits finish. Please stay nearby.",
+      called: "Please go to " + (t.room || "the consultation room") + " now.",
+      done: "Your visit is complete. Thank you for visiting CareFlow Clinic.",
+      skipped: "You were called but weren't present. Please tell the reception desk and they will put you back in the queue.",
+    };
+    $("note").textContent = notes[t.status];
+    $("called-banner").hidden = t.status !== "called";
+    $("called-text").textContent = "Token " + t.token_no + ": please go to " + (t.room || "the consultation room") + ".";
+    $("token-box").className = $("token-box").className.replace(/bg-light-\S+-container/,
+      t.status === "called" ? "bg-light-success-container" : "bg-light-primary-container");
+
+    if (t.status === "called" && lastStatus && lastStatus !== "called" && navigator.vibrate)
+      navigator.vibrate([300, 150, 300]);       // buzz the phone when they're called
+    lastStatus = t.status;
+  }
+
+  async function refresh(manual) {
+    try {
+      render(await CF.api("/api/tokens/" + encodeURIComponent(CODE)));
+      $("live-text").textContent = "Auto-refreshing";
+      if (manual) { $("refresh-label").textContent = "Updated"; setTimeout(function () { $("refresh-label").textContent = "Refresh"; }, 1500); }
+    } catch (e) {
+      $("live-text").textContent = "Offline — retrying";
+    }
+  }
+  CF.poll(refresh, 5000);
+</script>
+{% endblock %}

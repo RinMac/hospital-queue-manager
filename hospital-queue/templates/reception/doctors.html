@@ -1,0 +1,87 @@
+{% extends "reception/_layout.html" %}
+{% block title %}Receptionist — Doctors &amp; Rooms{% endblock %}
+{% set input_cls = "w-full rounded border border-light-outline-strong bg-light-surface px-3 py-2 text-body-md text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none" %}
+{% block content %}
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
+  <div>
+    <h1 class="font-headline text-headline-lg text-light-on-surface">Doctors &amp; Consultation Rooms</h1>
+    <p class="font-body text-body-md text-light-on-surface-variant mt-1">
+      General doctors pull from one shared queue. Each specialist has their own queue.
+    </p>
+  </div>
+  <div class="flex flex-wrap items-center gap-gutter-sm">
+    <span id="queue-pills" class="flex flex-wrap gap-gutter-sm"></span>
+  </div>
+</div>
+
+<div id="doctor-cards" class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg items-stretch"></div>
+<p id="no-doctors" hidden class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">
+  No doctors yet. Use the + button at the bottom right to add the first doctor.
+</p>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+
+  function card(doc, dep, idx, serving, stat) {
+    var tag = (dep.shared_queue ? dep.name + " • Shared queue" : dep.name + " • Own queue") + " • " + doc.room;
+    var servingHtml = serving
+      ? '<p class="font-headline text-headline-md text-light-primary tabular-nums mt-0.5">' + CF.esc(serving.token_no) + ' ' + CF.priorityBadge(serving.priority) + '</p>' +
+        '<p class="font-body text-body-md text-light-on-surface-variant mt-0.5">' + CF.esc(serving.patient_name) + ' (' + CF.esc(CF.ageGender(serving).replace(" • ", ", ")) + ')</p>'
+      : '<p class="font-headline text-headline-md text-light-on-surface-variant mt-0.5">—</p><p class="font-body text-body-md text-light-on-surface-variant mt-0.5">No patient in the room</p>';
+    var btn = function (status, label) {
+      var on = doc.status === status;
+      return '<button type="button" onclick="setStatus(' + doc.id + ',\'' + status + '\')" aria-pressed="' + on + '" class="flex-1 px-3 py-1.5 rounded font-label text-label-md ' +
+        (on ? "bg-light-primary text-light-on-primary" : "border border-light-outline-strong text-light-on-surface hover:bg-light-surface-container") + '">' + label + '</button>';
+    };
+    return '<section class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md h-full">' +
+      '<div class="flex items-center justify-between border-b border-light-outline pb-3 gap-gutter-sm">' +
+        '<div><span class="font-label text-label-sm text-light-primary uppercase tracking-wider">' + CF.esc(tag) + '</span>' +
+        '<h2 class="font-headline text-headline-md text-light-on-surface mt-0.5">' + CF.esc(doc.name) + '</h2></div>' +
+        CF.doctorStatusBadge(doc.status, !!serving) + '</div>' +
+      '<div class="p-gutter-md rounded border border-light-outline bg-light-surface-dim flex items-center justify-between">' +
+        '<div><p class="font-label text-label-sm text-light-on-surface-variant">Currently Serving</p>' + servingHtml + '</div>' +
+        '<span class="px-2.5 py-1 rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm">' + CF.esc(doc.room) + '</span></div>' +
+      '<div class="grid grid-cols-3 gap-3 pt-1">' +
+        '<div class="p-3 rounded border border-light-outline bg-light-surface"><p class="font-label text-label-sm text-light-on-surface-variant">Seen Today</p><p class="font-headline text-title-md text-light-on-surface tabular-nums mt-0.5">' + (stat ? stat.done : 0) + ' Patients</p></div>' +
+        '<div class="p-3 rounded border border-light-outline bg-light-surface"><p class="font-label text-label-sm text-light-on-surface-variant">Avg Consultation</p><p class="font-headline text-title-md text-light-on-surface tabular-nums mt-0.5">' + (stat && stat.avg_consult_min != null ? Math.round(stat.avg_consult_min) : Math.round(doc.avg_consult_min)) + ' min</p></div>' +
+        '<div class="p-3 rounded border border-light-outline bg-light-surface"><p class="font-label text-label-sm text-light-on-surface-variant">Waiting</p><p class="font-headline text-title-md text-light-on-surface tabular-nums mt-0.5">' + doc.waiting_count + (dep.shared_queue ? " shared" : "") + '</p></div>' +
+      '</div>' +
+      '<div class="flex gap-gutter-sm">' + btn("available", "Available") + btn("break", "On Break") + btn("off", "Off Duty") + '</div>' +
+      '<a href="/doctor/' + doc.id + '" class="font-label text-label-sm text-light-primary hover:underline self-start">Open doctor console →</a>' +
+      '</section>';
+  }
+
+  async function refresh() {
+    var r = await Promise.all([CF.api("/api/departments"), CF.api("/api/tokens"), CF.api("/api/stats")]);
+    var deps = r[0], tokens = r[1], stats = r[2];
+    updateHeader(deps);
+    var html = [], idx = 0;
+    deps.forEach(function (dep) {
+      dep.doctors.forEach(function (doc) {
+        var serving = tokens.filter(function (t) { return t.status === "called" && t.doctor_id === doc.id; })[0];
+        var stat = stats.doctors.filter(function (s) { return s.id === doc.id; })[0];
+        html.push(card(doc, dep, ++idx, serving, stat));
+      });
+    });
+    $("doctor-cards").innerHTML = html.join("");
+    $("no-doctors").hidden = html.length > 0;
+    $("queue-pills").innerHTML = deps.map(function (d) {
+      return '<span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-md">' +
+        CF.esc(d.name) + (d.shared_queue ? " (shared)" : "") + ': ' + d.waiting_count + ' waiting</span>';
+    }).join("");
+  }
+
+  async function setStatus(id, status) {
+    try {
+      await CF.api("/api/doctors/" + id, { method: "PATCH", body: { status: status } });
+      refresh();
+    } catch (e) { CF.toast(e.message, "error"); }
+  }
+
+  window.onDoctorAdded = refresh;
+  CF.poll(refresh, 5000);
+</script>
+{% endblock %}

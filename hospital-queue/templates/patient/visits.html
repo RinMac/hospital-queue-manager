@@ -1,0 +1,23 @@
+{% extends "patient/_layout.html" %}
+{% block title %}My Visits — CareFlow Clinic{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-1">
+  <h1 class="font-headline text-headline-lg text-light-on-surface">My Visits</h1>
+  <p class="font-body text-body-md text-light-on-surface-variant">Your tokens at CareFlow Clinic, newest first.</p>
+</div>
+<div id="list" class="flex flex-col gap-3"></div>
+<p id="empty" hidden class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">No visits yet.</p>
+{% endblock %}
+{% block scripts %}
+<script>
+  CF.api("/api/my/tokens").then(function (rows) {
+    document.getElementById("list").innerHTML = rows.map(function (t) {
+      return '<a href="/t/' + encodeURIComponent(t.public_code) + '" class="bg-light-surface border border-light-outline rounded-lg p-gutter-md flex items-center justify-between gap-gutter-md hover:border-light-primary">' +
+        '<div><p class="font-label text-label-lg text-light-primary tabular-nums">' + CF.esc(t.token_no) + ' ' + CF.priorityBadge(t.priority) + '</p>' +
+        '<p class="font-label text-label-md text-light-on-surface-variant">' + CF.dateLabel(t.visit_date) + ' • ' + CF.esc(t.department_name) +
+        (t.doctor_name ? ' • ' + CF.esc(t.doctor_name) : '') + '</p></div>' + CF.statusBadge(t.status) + '</a>';
+    }).join("");
+    document.getElementById("empty").hidden = rows.length > 0;
+  }).catch(function (e) { CF.toast(e.message, "error"); });
+</script>
+{% endblock %}

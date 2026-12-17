@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{# Receptionist shell from the design: left sidebar + top bar. Pages fill `content`. #}
+{% set nav = [
+  ("pages.reception", "dashboard", "Dashboard"),
+  ("pages.reception_register", "person_add", "Patient Registration"),
+  ("pages.reception_patients", "folder_shared", "Patient Directory"),
+  ("pages.reception_doctors", "stethoscope", "Doctors & Rooms"),
+  ("pages.reception_reports", "bar_chart", "Reports"),
+] %}
+{% block body %}
+<div class="min-h-screen flex">
+  <!-- Persistent Left Sidebar -->
+  <aside class="w-60 shrink-0 bg-light-surface border-r border-light-outline min-h-screen hidden lg:flex flex-col justify-between p-gutter-md">
+    <div class="flex flex-col gap-gutter-lg">
+      <div class="flex items-center gap-3 px-2 py-1">
+        <div class="w-9 h-9 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">medical_services</span>
+        </div>
+        <div>
+          <span class="font-headline text-title-md text-light-on-surface block leading-none">CareFlow</span>
+          <span class="font-label text-label-sm text-light-on-surface-variant">Reception Desk</span>
+        </div>
+      </div>
+      <nav aria-label="Receptionist navigation" class="flex flex-col gap-1">
+        {% for endpoint, icon, label in nav %}
+          {% if request.endpoint == endpoint %}
+          <a href="{{ url_for(endpoint) }}" aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg">
+          {% else %}
+          <a href="{{ url_for(endpoint) }}" class="flex items-center gap-3 px-3 py-2.5 rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+          {% endif %}
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{{ icon }}</span>
+            <span>{{ label }}</span>
+          </a>
+        {% endfor %}
+      </nav>
+    </div>
+    <div class="pt-gutter-md border-t border-light-outline flex items-center justify-between gap-2 px-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div id="me-initials" class="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-label text-label-sm shrink-0"></div>
+        <div class="min-w-0">
+          <p class="font-label text-label-md text-light-on-surface leading-tight truncate">{{ user.display_name }}</p>
+          <p class="font-label text-label-sm text-light-on-surface-variant">Reception</p>
+        </div>
+      </div>
+      <button type="button" onclick="CF.logout()" aria-label="Sign out" class="p-1.5 rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <!-- Top Navigation Bar -->
+    <header class="bg-light-surface border-b border-light-outline px-gutter-lg py-3 flex items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-3">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm">
+          <span id="hdr-dot" class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+          <span id="hdr-status">Clinic Open</span>
+        </span>
+        <span id="hdr-clock" class="hidden sm:inline font-label text-label-md text-light-on-surface-variant tabular-nums"></span>
+      </div>
+      <div class="flex items-center gap-gutter-sm">
+        <a href="{{ url_for('pages.display') }}" target="_blank" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-md transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tv</span>
+          <span>Public Display</span>
+        </a>
+        <button type="button" onclick="CF.logout()" aria-label="Sign out" class="lg:hidden p-1.5 rounded border border-light-outline text-light-on-surface-variant hover:bg-light-surface-container">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+        </button>
+      </div>
+    </header>
+    <!-- Small screens: the sidebar is hidden, so show the same links as a scrolling row -->
+    <nav aria-label="Receptionist navigation" class="lg:hidden bg-light-surface border-b border-light-outline px-gutter-md py-2 flex gap-1 overflow-x-auto">
+      {% for endpoint, icon, label in nav %}
+      <a href="{{ url_for(endpoint) }}" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-label text-label-md {{ 'bg-light-primary text-light-on-primary' if request.endpoint == endpoint else 'text-light-on-surface-variant hover:bg-light-surface-container' }}">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{ icon }}</span>{{ label }}
+      </a>
+      {% endfor %}
+    </nav>
+
+    <main class="flex-1 p-gutter-lg pb-24 max-w-7xl w-full mx-auto flex flex-col gap-gutter-lg">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% include "reception/_add_doctor.html" %}
+<script>
+  document.getElementById("me-initials").textContent = CF.initials({{ user.display_name|tojson }});
+  (function clock() {
+    document.getElementById("hdr-clock").textContent = CF.nowLabel();
+    setTimeout(clock, 30000);
+  })();
+  // Header pill: how many rooms are active right now
+  window.updateHeader = function (departments) {
+    var doctors = [].concat.apply([], departments.map(function (d) { return d.doctors; }));
+    var active = doctors.filter(function (d) { return d.status === "available"; }).length;
+    document.getElementById("hdr-status").textContent =
+      (active ? "Clinic Open • " + active + " Room" + (active === 1 ? "" : "s") + " Active" : "No Doctors Available");
+    document.getElementById("hdr-dot").className = "w-2 h-2 rounded-full " + (active ? "bg-success" : "bg-waiting");
+  };
+</script>
+{% endblock %}

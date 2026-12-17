@@ -1,0 +1,85 @@
+{% extends "reception/_layout.html" %}
+{% block title %}Receptionist — Reports &amp; Statistics{% endblock %}
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+  <div>
+    <h1 class="font-headline text-headline-lg text-light-on-surface">Reports &amp; Statistics</h1>
+    <p class="font-body text-body-md text-light-on-surface-variant mt-1">
+      Select a date to inspect outpatient volume, completed consultations, and wait-time averages.
+    </p>
+  </div>
+  <label class="flex flex-col gap-1 min-w-[220px]">
+    <span class="font-label text-label-sm text-light-on-surface-variant">Select Date</span>
+    <select id="stats-date" class="rounded border border-light-outline-strong bg-light-surface px-3 py-2 text-body-md text-light-on-surface focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary focus:outline-none"></select>
+  </label>
+</div>
+
+<!-- 4 Summary Metrics -->
+<section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+  <article class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm h-full">
+    <span class="font-label text-label-md text-light-on-surface-variant">Total Registered</span>
+    <p id="stat-total" class="font-headline text-headline-lg text-light-on-surface tabular-nums">–</p>
+    <span id="stat-total-sub" class="font-label text-label-sm text-light-primary"></span>
+  </article>
+  <article class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm h-full">
+    <span class="font-label text-label-md text-light-on-surface-variant">Completed Consultations</span>
+    <p id="stat-done" class="font-headline text-headline-lg text-light-on-surface tabular-nums">–</p>
+    <span id="stat-done-sub" class="font-label text-label-sm text-light-on-success-container"></span>
+  </article>
+  <article class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm h-full">
+    <span class="font-label text-label-md text-light-on-surface-variant">Waiting Patients</span>
+    <p id="stat-wait" class="font-headline text-headline-lg text-light-on-surface tabular-nums">–</p>
+    <span id="stat-wait-sub" class="font-label text-label-sm text-light-on-waiting-container"></span>
+  </article>
+  <article class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm h-full">
+    <span class="font-label text-label-md text-light-on-surface-variant">Average Waiting Time</span>
+    <p id="stat-avg" class="font-headline text-headline-lg text-light-on-surface tabular-nums">–</p>
+    <span class="font-label text-label-sm text-light-on-surface-variant">Registration to being called</span>
+  </article>
+</section>
+
+<!-- Doctor-wise breakdown -->
+<section class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+  <div>
+    <h2 class="font-headline text-headline-md text-light-on-surface">Doctor-wise Consultation Count</h2>
+    <p class="font-label text-label-sm text-light-on-surface-variant">Completed visits by doctor and room</p>
+  </div>
+  <div id="doc-stats" class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md"></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var sel = document.getElementById("stats-date");
+  function iso(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  for (var i = 0; i < 7; i++) {
+    var d = new Date(); d.setDate(d.getDate() - i);
+    var label = (i === 0 ? "Today — " : i === 1 ? "Yesterday — " : "") + CF.dateLabel(iso(d));
+    sel.insertAdjacentHTML("beforeend", '<option value="' + iso(d) + '">' + label + "</option>");
+  }
+
+  async function load() {
+    var s = await CF.api("/api/stats?date=" + sel.value);
+    var $ = function (id) { return document.getElementById(id); };
+    $("stat-total").textContent = s.registered;
+    $("stat-total-sub").textContent = CF.dateLabel(s.date);
+    $("stat-done").textContent = s.seen;
+    $("stat-done-sub").textContent = s.skipped + " skipped";
+    $("stat-wait").textContent = s.waiting;
+    $("stat-wait-sub").textContent = s.in_consultation + " in consultation";
+    $("stat-avg").textContent = s.avg_wait_min == null ? "—" : s.avg_wait_min < 1 ? "<1 min" : Math.round(s.avg_wait_min) + " min";
+    $("doc-stats").innerHTML = s.doctors.map(function (d) {
+      return '<div class="p-gutter-md rounded-lg border border-light-outline bg-light-surface-dim flex items-center justify-between">' +
+        '<div><p class="font-title text-title-md text-light-on-surface">' + CF.esc(d.name) + ' (' + CF.esc(d.room) + ')</p>' +
+        '<p class="font-label text-label-sm text-light-on-surface-variant">' + (d.avg_consult_min == null ? "No finished visits" : "Avg " + Math.round(d.avg_consult_min) + " min / visit") + '</p></div>' +
+        '<span class="px-3 py-1 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-md tabular-nums">' + d.done + ' Done</span></div>';
+    }).join("") || '<p class="font-body text-body-md text-light-on-surface-variant">No doctors yet.</p>';
+  }
+  sel.addEventListener("change", load);
+  CF.api("/api/departments").then(updateHeader);
+  CF.poll(function () { return sel.value === sel.options[0].value ? load() : Promise.resolve(); }, 10000);
+  load().catch(function (e) { CF.toast(e.message, "error"); });
+</script>
+{% endblock %}

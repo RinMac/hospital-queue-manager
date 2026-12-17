@@ -1,0 +1,221 @@
+{% extends "reception/_layout.html" %}
+{% block title %}Receptionist — Live Queue Dashboard{% endblock %}
+{% block content %}
+<!-- Page Header + Prominent Actions -->
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md">
+  <div>
+    <h1 id="greeting" class="font-headline text-headline-lg text-light-on-surface">Good Morning, Receptionist</h1>
+    <p id="subtitle" class="font-body text-body-md text-light-on-surface-variant mt-1">Manage today&#39;s clinic queue.</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-gutter-sm">
+    <a href="{{ url_for('pages.reception_register') }}" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary transition-colors duration-state-change ease-state-change">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span>
+      <span class="font-label text-label-lg">Register New Patient</span>
+    </a>
+    <a href="{{ url_for('pages.reception_patients') }}" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-surface text-light-primary border border-light-outline-strong hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">confirmation_number</span>
+      <span class="font-label text-label-lg">Token for Returning Patient</span>
+    </a>
+  </div>
+</div>
+
+<!-- 4 Summary Cards -->
+<section aria-label="Today&#39;s summary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+  {% for id, label, icon, iconcls, subcls in [
+      ("total", "Total Patients Today", "groups", "bg-light-primary-container text-light-on-primary-container", "text-light-on-surface-variant"),
+      ("waiting", "Waiting Patients", "schedule", "bg-light-waiting-container text-light-on-waiting-container", "text-light-on-waiting-container"),
+      ("consulting", "Currently Consulting", "stethoscope", "bg-light-primary-container text-light-on-primary-container", "text-light-primary"),
+      ("done", "Completed Visits", "check_circle", "bg-light-success-container text-light-on-success-container", "text-light-on-success-container")] %}
+  <article class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-sm h-full">
+    <header class="flex items-center justify-between gap-gutter-sm">
+      <h2 class="font-label text-label-md text-light-on-surface-variant">{{ label }}</h2>
+      <span class="w-9 h-9 rounded {{ iconcls }} inline-flex items-center justify-center">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">{{ icon }}</span>
+      </span>
+    </header>
+    <div class="flex items-baseline gap-gutter-sm">
+      <p id="card-{{ id }}" class="font-headline text-headline-lg text-light-on-surface tabular-nums">–</p>
+      <span id="card-{{ id }}-sub" class="font-label text-label-sm {{ subcls }}"></span>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+
+<!-- Doctors: status at a glance, reception can change it -->
+<section class="flex flex-col gap-gutter-sm" aria-label="Doctors">
+  <div class="flex items-center justify-between">
+    <h2 class="font-headline text-headline-md text-light-on-surface">Doctors</h2>
+    <a href="{{ url_for('pages.reception_doctors') }}" class="font-label text-label-md text-light-primary hover:underline">Doctors &amp; Rooms →</a>
+  </div>
+  <div id="doctor-strip" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-gutter-md"></div>
+</section>
+
+<!-- Live Patient Queue Table + Filters -->
+<section class="flex flex-col gap-gutter-md">
+  <div class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-sm">
+    <h2 class="font-headline text-headline-md text-light-on-surface">Live Queue</h2>
+    <div class="flex flex-wrap items-center gap-gutter-sm">
+      <select id="filter-doctor" onchange="render()" aria-label="Filter by doctor" class="max-w-full rounded border border-light-outline-strong bg-light-surface px-3 py-1.5 text-label-md text-light-on-surface focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary focus:outline-none">
+        <option value="all">All Doctors</option>
+      </select>
+      <select id="filter-status" onchange="render()" aria-label="Filter by token status" class="min-w-[150px] rounded border border-light-outline-strong bg-light-surface px-3 py-1.5 text-label-md text-light-on-surface focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary focus:outline-none">
+        <option value="all">All Statuses</option>
+        <option value="waiting">Waiting</option>
+        <option value="called">Called</option>
+        <option value="done">Completed</option>
+        <option value="skipped">Skipped / Removed</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="bg-light-surface border border-light-outline rounded-lg overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <thead class="bg-light-surface-container border-b border-light-outline">
+          <tr>
+            {% for h in ["Token Number", "Patient Name", "Age", "Gender", "Assigned Doctor", "Reg. Time", "Queue Status"] %}
+            <th scope="col" class="px-gutter-md py-3"><span class="font-label text-label-md text-light-on-surface-variant">{{ h }}</span></th>
+            {% endfor %}
+            <th scope="col" class="px-gutter-md py-3 text-right"><span class="font-label text-label-md text-light-on-surface-variant">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody id="queue-tbody" class="divide-y divide-light-outline"></tbody>
+      </table>
+    </div>
+    <p id="queue-empty" hidden class="px-gutter-md py-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">No patients yet today. Register the first one to start the queue.</p>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var tokens = [], departments = [];
+
+  function greeting() {
+    var h = new Date().getHours();
+    return h < 12 ? "Good Morning" : h < 17 ? "Good Afternoon" : "Good Evening";
+  }
+  document.getElementById("greeting").textContent = greeting() + ", Receptionist";
+
+  function doctorLabel(t) {
+    if (t.doctor_name) return t.doctor_name + " (" + t.room + ")";
+    return t.department_name + " — shared queue";
+  }
+
+  function render() {
+    var doc = document.getElementById("filter-doctor").value;
+    var st = document.getElementById("filter-status").value;
+    var rows = tokens.filter(function (t) {
+      var docOk = doc === "all" ||
+        (doc.indexOf("dep:") === 0 ? String(t.department_id) === doc.slice(4) && !t.doctor_name
+                                   : String(t.doctor_id) === doc);
+      return docOk && (st === "all" || t.status === st);
+    });
+    document.getElementById("queue-tbody").innerHTML = rows.map(function (t) {
+      var action;
+      if (t.status === "skipped")
+        action = '<button type="button" onclick="move(' + t.id + ',\'recall\')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-outline-strong font-label text-label-sm text-light-primary hover:bg-light-primary-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">undo</span>Recall</button>';
+      else if (t.status === "waiting")
+        action = '<button type="button" onclick="move(' + t.id + ',\'remove\',' + CF.esc(JSON.stringify(t.token_no + " (" + t.patient_name + ")")) + ')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-outline-strong font-label text-label-sm text-emergency hover:bg-light-emergency-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">person_remove</span>Remove</button>';
+      else if (t.status === "called")
+        action = '<span class="font-label text-label-sm text-light-on-surface-variant">With doctor</span>';
+      else
+        action = '<span class="font-label text-label-sm text-light-on-surface-variant">Completed</span>';
+      return '<tr class="hover:bg-light-surface-dim transition-colors duration-state-change">' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-label text-label-lg text-light-primary tabular-nums">' + CF.esc(t.token_no) + '</span> ' + CF.priorityBadge(t.priority) + '</td>' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface">' + CF.esc(t.patient_name) + '</span></td>' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface-variant tabular-nums">' + CF.esc(t.patient_age == null ? "—" : t.patient_age) + '</span></td>' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface-variant">' + CF.esc(t.patient_gender || "—") + '</span></td>' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface">' + CF.esc(doctorLabel(t)) + '</span></td>' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface-variant tabular-nums">' + CF.time(t.created_at) + '</span></td>' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap">' + CF.tokenBadge(t) + '</td>' +
+        '<td class="px-gutter-md py-3.5 text-right">' + action + '</td></tr>';
+    }).join("");
+    document.getElementById("queue-empty").hidden = tokens.length > 0;
+  }
+
+  function fillDoctorFilter() {
+    var sel = document.getElementById("filter-doctor"), keep = sel.value, opts = ['<option value="all">All Doctors</option>'];
+    departments.forEach(function (d) {
+      if (d.shared_queue) opts.push('<option value="dep:' + d.id + '">' + CF.esc(d.name) + ' — shared queue (not called yet)</option>');
+      d.doctors.forEach(function (doc) {
+        opts.push('<option value="' + doc.id + '">' + CF.esc(doc.name) + ' (' + CF.esc(doc.room) + ')</option>');
+      });
+    });
+    sel.innerHTML = opts.join("");
+    if ([].some.call(sel.options, function (o) { return o.value === keep; })) sel.value = keep;
+  }
+
+  async function refresh() {
+    var r = await Promise.all([CF.api("/api/tokens"), CF.api("/api/stats"), CF.api("/api/departments")]);
+    tokens = r[0]; departments = r[2];
+    var s = r[1];
+    document.getElementById("card-total").textContent = s.registered;
+    document.getElementById("card-total-sub").textContent = "Today";
+    document.getElementById("card-waiting").textContent = s.waiting;
+    document.getElementById("card-waiting-sub").textContent = s.avg_wait_min == null ? "" : s.avg_wait_min < 1 ? "<1 min avg wait" : "~" + Math.round(s.avg_wait_min) + " min avg wait";
+    document.getElementById("card-consulting").textContent = s.in_consultation;
+    var rooms = tokens.filter(function (t) { return t.status === "called"; }).map(function (t) { return t.room; });
+    document.getElementById("card-consulting-sub").textContent = rooms.length ? rooms.join(" & ") + " active" : "No one in consultation";
+    document.getElementById("card-done").textContent = s.seen;
+    document.getElementById("card-done-sub").textContent = s.skipped + " skipped";
+    var names = [].concat.apply([], departments.map(function (d) { return d.doctors.map(function (x) { return x.room; }); }));
+    document.getElementById("subtitle").textContent = "Manage today's clinic queue" + (names.length ? " across " + names.join(", ") + "." : ".");
+    updateHeader(departments);
+    renderDoctors();
+    fillDoctorFilter();
+    render();
+  }
+
+  // Remove a waiting patient (e.g. they left) or recall a skipped/removed one.
+  async function move(id, action, label) {
+    if (action === "remove" && !confirmRemove(id, label)) return;
+    try {
+      var t = await CF.api("/api/tokens/" + id + "/" + action, { method: "POST" });
+      CF.toast(action === "recall" ? t.token_no + " is back in the queue" : t.token_no + " removed from the waiting list. Recall puts them back.");
+      pendingRemove = null;
+      refresh();
+    } catch (e) { CF.toast(e.message, "error"); }
+  }
+  // Two taps to remove: the first asks, the second (within 4 s) does it.
+  var pendingRemove = null;
+  function confirmRemove(id, label) {
+    if (pendingRemove && pendingRemove.id === id && Date.now() - pendingRemove.at < 4000) return true;
+    pendingRemove = { id: id, at: Date.now() };
+    CF.toast("Tap Remove again to take " + label + " off the waiting list");
+    return false;
+  }
+
+  function renderDoctors() {
+    var html = [];
+    departments.forEach(function (dep) {
+      dep.doctors.forEach(function (doc) {
+        var serving = tokens.filter(function (t) { return t.status === "called" && t.doctor_id === doc.id; })[0];
+        var btn = function (status, label) {
+          var on = doc.status === status;
+          return '<button type="button" onclick="setDoctorStatus(' + doc.id + ',\'' + status + '\')" aria-pressed="' + on + '" class="flex-1 px-2 py-1 rounded font-label text-label-sm ' +
+            (on ? "bg-light-primary text-light-on-primary" : "border border-light-outline-strong text-light-on-surface hover:bg-light-surface-container") + '">' + label + '</button>';
+        };
+        html.push('<article class="bg-light-surface border border-light-outline rounded-lg p-gutter-md flex flex-col gap-2">' +
+          '<div class="flex items-start justify-between gap-2"><div class="min-w-0">' +
+            '<p class="font-label text-label-lg text-light-on-surface truncate">' + CF.esc(doc.name) + '</p>' +
+            '<p class="font-label text-label-sm text-light-on-surface-variant">' + CF.esc(dep.name + " • " + doc.room) + '</p></div>' +
+            CF.doctorStatusBadge(doc.status, !!serving) + '</div>' +
+          '<p class="font-label text-label-sm text-light-on-surface-variant">' + (serving ? "With " + CF.esc(serving.token_no) + " (" + CF.esc(serving.patient_name) + ")" : "No patient in the room") + '</p>' +
+          '<div class="flex gap-1.5">' + btn("available", "Available") + btn("break", "On Break") + btn("off", "Off Duty") + '</div></article>');
+      });
+    });
+    document.getElementById("doctor-strip").innerHTML = html.join("") ||
+      '<p class="font-body text-body-md text-light-on-surface-variant">No doctors yet. Use the + button at the bottom right to add one.</p>';
+  }
+  async function setDoctorStatus(id, status) {
+    try {
+      await CF.api("/api/doctors/" + id, { method: "PATCH", body: { status: status } });
+      refresh();
+    } catch (e) { CF.toast(e.message, "error"); }
+  }
+  window.onDoctorAdded = refresh;
+
+  CF.poll(refresh, 5000);
+</script>
+{% endblock %}

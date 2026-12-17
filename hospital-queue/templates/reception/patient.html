@@ -1,0 +1,93 @@
+{% extends "reception/_layout.html" %}
+{% block title %}Receptionist — Patient Details{% endblock %}
+{% block content %}
+<a href="{{ url_for('pages.reception_patients') }}" class="font-label text-label-md text-light-primary hover:underline self-start">← Patient Directory</a>
+
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
+  <div class="flex items-center gap-gutter-md">
+    <div id="p-initials" class="w-14 h-14 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-headline text-headline-md"></div>
+    <div>
+      <h1 id="p-name" class="font-headline text-headline-lg text-light-on-surface">Patient</h1>
+      <p id="p-code" class="font-label text-label-md text-light-primary tabular-nums"></p>
+    </div>
+  </div>
+  <a id="p-issue" href="#" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary font-label text-label-lg">
+    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">confirmation_number</span>Issue Token</a>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-gutter-lg items-start">
+  <section class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+    <h2 class="font-headline text-title-md text-light-on-surface">Details</h2>
+    <dl class="grid grid-cols-2 gap-gutter-md">
+      {% for id, label in [("phone","Phone"),("age","Age"),("gender","Gender"),("since","Patient Since"),("account","Patient App Account"),("today","Today")] %}
+      <div class="{{ 'col-span-2' if id in ('account','today') else '' }}">
+        <dt class="font-label text-label-sm text-light-on-surface-variant">{{ label }}</dt>
+        <dd id="p-{{ id }}" class="font-label text-label-lg text-light-on-surface mt-0.5 break-all"></dd>
+      </div>
+      {% endfor %}
+    </dl>
+  </section>
+
+  <section class="lg:col-span-2 flex flex-col gap-gutter-md">
+    <div class="grid grid-cols-3 gap-gutter-md">
+      {% for id, label in [("visits","Total Visits"),("seen","Seen by Doctor"),("last","Last Visit")] %}
+      <article class="bg-light-surface border border-light-outline rounded-lg p-gutter-md">
+        <p class="font-label text-label-sm text-light-on-surface-variant">{{ label }}</p>
+        <p id="s-{{ id }}" class="font-headline text-headline-md text-light-on-surface tabular-nums mt-0.5">–</p>
+      </article>
+      {% endfor %}
+    </div>
+    <div class="bg-light-surface border border-light-outline rounded-lg overflow-hidden">
+      <h2 class="font-headline text-title-md text-light-on-surface px-gutter-md py-3 border-b border-light-outline">Visit History</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-light-surface-container border-b border-light-outline"><tr>
+            {% for h in ["Date", "Token", "Doctor", "Registered", "Called", "Status"] %}
+            <th scope="col" class="px-gutter-md py-2.5"><span class="font-label text-label-md text-light-on-surface-variant">{{ h }}</span></th>
+            {% endfor %}</tr></thead>
+          <tbody id="v-tbody" class="divide-y divide-light-outline"></tbody>
+        </table>
+      </div>
+      <p id="v-empty" hidden class="px-gutter-md py-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">No visits yet.</p>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var PATIENT_ID = {{ patient_id|tojson }};
+  var $ = function (id) { return document.getElementById(id); };
+  function td(html) { return '<td class="px-gutter-md py-3 whitespace-nowrap font-body text-body-md text-light-on-surface">' + html + '</td>'; }
+  async function load() {
+    var p = await CF.api("/api/patients/" + PATIENT_ID);
+    document.title = "Receptionist — " + p.name;
+    $("p-initials").textContent = CF.initials(p.name);
+    $("p-name").textContent = p.name;
+    $("p-code").textContent = p.patient_code;
+    $("p-issue").href = "/reception/register?patient_id=" + p.id;
+    $("p-phone").textContent = p.phone ? CF.phone(p.phone) : "—";
+    $("p-age").textContent = p.age == null ? "—" : p.age;
+    $("p-gender").textContent = p.gender || "—";
+    $("p-since").textContent = CF.dateLabel(p.created_at.slice(0, 10));
+    $("p-account").textContent = p.account_email || "No account (walk-in)";
+    var todayDate = new Date().toLocaleDateString("en-CA");   // YYYY-MM-DD, local
+    var today = p.visits.filter(function (v) { return v.visit_date === todayDate && (v.status === "waiting" || v.status === "called"); })[0];
+    $("p-today").innerHTML = today ? CF.esc(today.token_no) + " " + CF.tokenBadge(today)
+      : '<span class="text-light-on-surface-variant">No active token</span>';
+    $("s-visits").textContent = p.visit_count;
+    $("s-seen").textContent = p.seen_count;
+    $("s-last").textContent = p.last_visit ? CF.dateLabel(p.last_visit) : "—";
+    $("v-tbody").innerHTML = p.visits.map(function (v) {
+      return '<tr>' + td(CF.dateLabel(v.visit_date)) +
+        td('<span class="font-label text-label-lg text-light-primary tabular-nums">' + CF.esc(v.token_no) + '</span> ' + CF.priorityBadge(v.priority)) +
+        td(CF.esc(v.doctor_name || (v.department_name + " (shared)"))) +
+        td(CF.time(v.created_at)) + td(v.called_at ? CF.time(v.called_at) : "—") +
+        td(CF.tokenBadge(v)) + '</tr>';
+    }).join("");
+    $("v-empty").hidden = p.visits.length > 0;
+  }
+  CF.api("/api/departments").then(updateHeader);
+  CF.poll(load, 10000);
+</script>
+{% endblock %}

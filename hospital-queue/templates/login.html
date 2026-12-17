@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}CareFlow — Login{% endblock %}
+{% set role_on = "px-2.5 py-2 rounded border border-light-primary bg-light-primary-container text-light-on-primary-container font-label text-label-sm transition-colors duration-state-change" %}
+{% set role_off = "px-2.5 py-2 rounded border border-light-outline bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-sm transition-colors duration-state-change" %}
+{% block body %}
+<div class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
+  {% include "_auth_brand.html" %}
+
+  <!-- Right Login Form Panel -->
+  <main class="lg:col-span-6 flex items-center justify-center p-gutter-lg sm:p-gutter-xl bg-light-surface">
+    <div class="w-full max-w-md flex flex-col gap-gutter-lg">
+      <div class="flex lg:hidden items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">medical_services</span>
+        </div>
+        <div>
+          <span class="font-headline text-headline-md text-light-on-surface block leading-none">CareFlow</span>
+          <span class="font-label text-label-sm text-light-on-surface-variant">Smart Clinic Queue System</span>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <h2 class="font-headline text-headline-lg text-light-on-surface">Sign in to CareFlow</h2>
+        <p class="font-body text-body-md text-light-on-surface-variant">Sign in with your email. Reception, doctors and patients each open their own workspace.</p>
+      </div>
+
+      <div class="bg-light-surface-dim border border-light-outline rounded-lg p-3 flex flex-col gap-2">
+        <span class="font-label text-label-sm text-light-on-surface-variant">I am a…</span>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" onclick="fillRole('receptionist')" id="role-receptionist" class="{{ role_on }}">Receptionist</button>
+          <button type="button" onclick="fillRole('doctor')" id="role-doctor" class="{{ role_off }}">Doctor</button>
+          <button type="button" onclick="fillRole('patient')" id="role-patient" class="{{ role_off }}">Patient</button>
+        </div>
+      </div>
+
+      <form id="login-form" class="flex flex-col gap-gutter-md">
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-light-on-surface">Email</span>
+          <div class="relative flex items-center">
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none">mail</span>
+            <input id="login-username" type="email" value="" autocomplete="username" autocapitalize="none" placeholder="name@careflow.clinic" required class="w-full rounded border border-light-outline-strong bg-light-surface pl-9 pr-3 py-2.5 text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none transition-colors duration-state-change">
+          </div>
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-md text-light-on-surface">Password</span>
+            <a href="#forgot-password" onclick="showForgotNotice(event)" class="font-label text-label-sm text-light-primary hover:underline">Forgot password?</a>
+          </div>
+          <div class="relative flex items-center">
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none">lock</span>
+            <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter your password" required class="w-full rounded border border-light-outline-strong bg-light-surface pl-9 pr-10 py-2.5 text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none transition-colors duration-state-change">
+            <button type="button" onclick="togglePassword()" aria-label="Toggle password visibility" class="absolute right-2.5 text-light-on-surface-variant hover:text-light-on-surface p-1 rounded">
+              <span id="eye-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+            </button>
+          </div>
+        </label>
+
+        <div id="login-feedback" hidden role="alert" class="rounded border border-light-outline bg-light-primary-container px-3 py-2.5 flex items-center gap-2">
+          <span id="login-feedback-icon" class="material-symbols-outlined text-[18px] text-light-on-primary-container" aria-hidden="true">info</span>
+          <span id="login-feedback-text" class="font-label text-label-md text-light-on-primary-container"></span>
+        </div>
+
+        <button id="login-submit" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-3 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change">
+          <span class="font-label text-label-lg">Sign In to Workspace</span>
+        </button>
+      </form>
+
+      <div id="patient-extra" hidden class="rounded-lg border border-light-outline bg-light-surface-dim p-3 flex flex-col gap-2">
+        <p class="font-label text-label-md text-light-on-surface">New patient?</p>
+        <div class="grid grid-cols-2 gap-2">
+          <a href="{{ url_for('auth.signup_page') }}" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary font-label text-label-md">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">person_add</span>Create Account</a>
+          <a href="{{ url_for('pages.checkin') }}" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded border border-light-outline-strong text-light-primary hover:bg-light-primary-container font-label text-label-md">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">confirmation_number</span>Walk-in, no account</a>
+        </div>
+      </div>
+
+      <div id="staff-extra" class="rounded-lg border border-light-outline bg-light-surface-dim p-3 flex items-center justify-between gap-2">
+        <p class="font-label text-label-md text-light-on-surface">New receptionist?</p>
+        <a id="staff-signup-link" href="{{ url_for('auth.staff_signup_page') }}" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded border border-light-outline-strong text-light-primary hover:bg-light-primary-container font-label text-label-md">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">badge</span>Staff Sign Up</a>
+      </div>
+
+      <p id="doctor-extra" hidden class="rounded-lg border border-light-outline bg-light-surface-dim p-3 font-label text-label-md text-light-on-surface-variant">
+        New doctor? Reception creates your login and gives you your ID and password.</p>
+
+      <div class="pt-4 border-t border-light-outline flex flex-col gap-2">
+        <p class="font-label text-label-sm text-light-on-surface-variant">Role-based access permissions</p>
+        <div class="flex flex-wrap gap-2">
+          <span class="px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">Receptionist: Registration &amp; Queue</span>
+          <span class="px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">Doctor: Consultation Control</span>
+          <span class="px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">Patient: QR Token Tracking</span>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var ROLE_ON = {{ role_on|tojson }}, ROLE_OFF = {{ role_off|tojson }};
+  var $ = function (id) { return document.getElementById(id); };
+  // The chosen role is sent with the login. The server knows each email's role
+  // from sign-up and refuses a mismatch (e.g. a patient email on "Doctor").
+  var currentRole = "receptionist";
+  function fillRole(role) {
+    currentRole = role;
+    // only receptionists sign up; doctors get their login from reception
+    $("staff-extra").hidden = role !== "receptionist";
+    $("doctor-extra").hidden = role !== "doctor";
+    ["receptionist", "doctor", "patient"].forEach(function (r) { $("role-" + r).className = r === role ? ROLE_ON : ROLE_OFF; });
+    $("login-username").placeholder = role === "patient" ? "you@example.com" : role === "doctor" ? "surname@careflow.clinic" : "reception@careflow.clinic";
+    $("patient-extra").hidden = role !== "patient";
+    $("login-username").focus();
+  }
+  function togglePassword() {
+    var input = $("login-password"), show = input.type === "password";
+    input.type = show ? "text" : "password";
+    $("eye-icon").textContent = show ? "visibility_off" : "visibility";
+  }
+  function feedback(text, error) {
+    $("login-feedback").className = "rounded border px-3 py-2.5 flex items-center gap-2 " +
+      (error ? "border-emergency/30 bg-light-emergency-container" : "border-light-outline bg-light-primary-container");
+    $("login-feedback-icon").className = "material-symbols-outlined text-[18px] " + (error ? "text-light-on-emergency-container" : "text-light-on-primary-container");
+    $("login-feedback-icon").textContent = error ? "error" : "info";
+    $("login-feedback-text").className = "font-label text-label-md " + (error ? "text-light-on-emergency-container" : "text-light-on-primary-container");
+    $("login-feedback-text").textContent = text;
+    $("login-feedback").hidden = false;
+  }
+  function showForgotNotice(e) {
+    e.preventDefault();
+    feedback("Please ask the clinic reception to reset your password.");
+  }
+  $("login-form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    $("login-submit").disabled = true;
+    try {
+      var r = await CF.api("/api/login", { method: "POST", noRedirect: true, body: {
+        username: $("login-username").value, password: $("login-password").value, role: currentRole,
+        next: new URLSearchParams(location.search).get("next") || "",
+      }});
+      feedback("Signed in as " + r.user.display_name + ". Opening your workspace…");
+      location.href = r.redirect;
+    } catch (err) {
+      feedback(err.message, true);
+      $("login-submit").disabled = false;
+    }
+  });
+  $("login-username").focus();
+</script>
+{% endblock %}

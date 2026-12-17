@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{# Patient tabs: mobile-first layout from the CareFlow patient screens, with a bottom tab bar. #}
+{% set tabs = [
+  ("pages.patient_home", "confirmation_number", "My Token"),
+  ("pages.patient_visits", "history", "My Visits"),
+  ("pages.patient_profile", "person", "Profile"),
+] %}
+{% block body %}
+<div class="min-h-screen max-w-md mx-auto flex flex-col bg-light-surface-dim md:border-x md:border-light-outline">
+  <header class="bg-light-surface border-b border-light-outline px-gutter-md py-3.5 flex items-center justify-between sticky top-0 z-10">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">medical_services</span>
+      </div>
+      <div>
+        <span class="font-headline text-title-md text-light-on-surface block leading-none">CareFlow Clinic</span>
+        <span class="font-label text-label-sm text-light-on-surface-variant">Hi, {{ user.display_name.split()[0] }}</span>
+      </div>
+    </div>
+    <button type="button" onclick="CF.logout()" aria-label="Sign out" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-light-outline text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-sm">
+      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">logout</span>Sign out
+    </button>
+  </header>
+
+  <main class="flex-1 p-gutter-md pb-24 flex flex-col gap-gutter-md">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Bottom tab bar -->
+  <nav aria-label="Patient navigation" class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-light-surface border-t border-light-outline grid grid-cols-3">
+    {% for endpoint, icon, label in tabs %}
+    {% set on = request.endpoint == endpoint %}
+    <a href="{{ url_for(endpoint) }}" {% if on %}aria-current="page"{% endif %} class="flex flex-col items-center gap-0.5 py-2.5 font-label text-label-sm {{ 'text-light-primary' if on else 'text-light-on-surface-variant hover:text-light-on-surface' }}">
+      <span class="material-symbols-outlined text-[22px] {{ 'filled' if on }}" aria-hidden="true">{{ icon }}</span>
+      {{ label }}
+    </a>
+    {% endfor %}
+  </nav>
+</div>
+{% endblock %}

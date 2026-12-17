@@ -1,0 +1,150 @@
+{# Floating "+ doctor" button (bottom right, on every reception page) and the
+   Add Doctor dialog. Reception makes the doctor's login and hands over the
+   email and password; doctors don't sign up themselves. #}
+{% set input_cls = "w-full rounded border border-light-outline-strong bg-light-surface px-3 py-2 text-body-md text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none" %}
+<button type="button" id="add-fab" onclick="openAdd()" aria-label="Add doctor"
+  class="print:hidden group fixed bottom-6 right-6 z-40 w-14 h-14 rounded-full bg-light-primary text-light-on-primary shadow-lg hover:bg-light-secondary hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-light-primary/30 transition-all duration-state-change inline-flex items-center justify-center">
+  <span class="material-symbols-outlined text-[28px]" aria-hidden="true">person_add</span>
+  <span class="pointer-events-none absolute right-16 whitespace-nowrap px-3 py-1.5 rounded bg-light-on-surface text-light-surface font-label text-label-md opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-state-change">Add Doctor</span>
+</button>
+
+<div id="add-modal" hidden class="fixed inset-0 z-50 bg-light-on-surface/40 flex items-center justify-center p-gutter-md">
+  <form id="add-form" class="bg-light-surface border border-light-outline rounded-lg max-w-lg w-full p-gutter-lg shadow-sm flex flex-col gap-gutter-md max-h-[95vh] overflow-y-auto">
+    <div class="flex items-center justify-between">
+      <h3 class="font-headline text-headline-md text-light-on-surface">Add Doctor</h3>
+      <button type="button" onclick="closeAdd()" aria-label="Close" class="p-1 rounded text-light-on-surface-variant hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+      </button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+      <label class="flex flex-col gap-1.5 sm:col-span-2">
+        <span class="font-label text-label-md text-light-on-surface">Doctor Name</span>
+        <input id="add-name" required maxlength="60" placeholder="Dr. Kavita Rao" class="{{ input_cls }}">
+      </label>
+      <label class="flex flex-col gap-1.5">
+        <span class="font-label text-label-md text-light-on-surface">Consultation Room</span>
+        <input id="add-room" required maxlength="60" placeholder="Room 2" class="{{ input_cls }}">
+      </label>
+      <label class="flex flex-col gap-1.5">
+        <span class="font-label text-label-md text-light-on-surface">Usual minutes per patient</span>
+        <input id="add-avg" type="number" min="1" max="120" value="10" class="{{ input_cls }} tabular-nums">
+      </label>
+      <fieldset class="flex flex-col gap-1.5 sm:col-span-2">
+        <legend class="font-label text-label-md text-light-on-surface mb-1.5">Doctor Type</legend>
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <label class="flex items-center gap-2 p-3 rounded border border-light-outline-strong cursor-pointer has-[:checked]:border-light-primary has-[:checked]:bg-light-primary-container">
+            <input type="radio" name="add-type" value="general" checked class="text-light-primary focus:ring-light-primary">
+            <span><span class="font-label text-label-lg text-light-on-surface block">General</span><span class="font-label text-label-sm text-light-on-surface-variant">Shares one queue</span></span>
+          </label>
+          <label class="flex items-center gap-2 p-3 rounded border border-light-outline-strong cursor-pointer has-[:checked]:border-light-primary has-[:checked]:bg-light-primary-container">
+            <input type="radio" name="add-type" value="specialist" class="text-light-primary focus:ring-light-primary">
+            <span><span class="font-label text-label-lg text-light-on-surface block">Specialist</span><span class="font-label text-label-sm text-light-on-surface-variant">Own queue</span></span>
+          </label>
+        </div>
+        <input id="add-specialty" hidden list="add-specialties" maxlength="60" placeholder="Specialty, e.g. Paediatrics" class="{{ input_cls }} mt-1">
+        <datalist id="add-specialties"></datalist>
+      </fieldset>
+      <label class="flex flex-col gap-1.5">
+        <span class="font-label text-label-md text-light-on-surface">Login Email (ID)</span>
+        <input id="add-username" type="email" required autocomplete="off" placeholder="rao@careflow.clinic" class="{{ input_cls }}">
+      </label>
+      <label class="flex flex-col gap-1.5">
+        <span class="font-label text-label-md text-light-on-surface flex items-center justify-between">Password
+          <button type="button" onclick="genPassword()" class="font-label text-label-sm text-light-primary hover:underline">Generate</button></span>
+        <input id="add-password" type="text" required minlength="6" autocomplete="off" placeholder="At least 6 characters" class="{{ input_cls }} font-mono">
+      </label>
+    </div>
+    <p id="add-error" hidden role="alert" class="px-3 py-2 rounded bg-light-emergency-container text-light-on-emergency-container font-label text-label-md"></p>
+    <div class="flex justify-end gap-gutter-sm pt-2">
+      <button type="button" onclick="closeAdd()" class="px-gutter-md py-2 rounded border border-light-outline-strong text-light-on-surface font-label text-label-md">Cancel</button>
+      <button type="submit" class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary font-label text-label-md">Create Doctor Account</button>
+    </div>
+  </form>
+
+  <!-- After saving: the login to hand to the doctor -->
+  <section id="add-done" hidden class="bg-light-surface border border-light-outline rounded-lg max-w-md w-full p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+    <div class="flex items-center gap-2">
+      <span class="material-symbols-outlined text-[24px] text-success" aria-hidden="true">check_circle</span>
+      <h3 class="font-headline text-headline-md text-light-on-surface"><span id="done-name"></span> is added</h3>
+    </div>
+    <p class="font-body text-body-md text-light-on-surface-variant">Give the doctor this login. They sign in on the login page with <b>Doctor</b> selected.</p>
+    <dl class="rounded border border-light-outline bg-light-surface-dim p-gutter-md grid grid-cols-[auto,1fr] gap-x-4 gap-y-2">
+      <dt class="font-label text-label-md text-light-on-surface-variant">ID</dt><dd id="done-email" class="font-mono text-body-md text-light-on-surface break-all"></dd>
+      <dt class="font-label text-label-md text-light-on-surface-variant">Password</dt><dd id="done-password" class="font-mono text-body-md text-light-on-surface break-all"></dd>
+      <dt class="font-label text-label-md text-light-on-surface-variant">Queue</dt><dd id="done-queue" class="font-body text-body-md text-light-on-surface"></dd>
+    </dl>
+    <div class="flex justify-end gap-gutter-sm">
+      <button type="button" onclick="copyLogin()" class="inline-flex items-center gap-1.5 px-gutter-md py-2 rounded border border-light-outline-strong text-light-primary font-label text-label-md">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>Copy</button>
+      <button type="button" onclick="closeAdd()" class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary font-label text-label-md">Done</button>
+    </div>
+  </section>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  window.openAdd = async function () {
+    $("add-form").hidden = false; $("add-done").hidden = true; $("add-modal").hidden = false;
+    $("add-name").focus();
+    try {
+      var deps = await CF.api("/api/departments");
+      $("add-specialties").innerHTML = deps.filter(function (d) { return !d.shared_queue; })
+        .map(function (d) { return '<option value="' + CF.esc(d.name) + '">'; }).join("");
+    } catch (e) {}
+  };
+  window.closeAdd = function () { $("add-modal").hidden = true; $("add-error").hidden = true; };
+  window.genPassword = function () {
+    var chars = "abcdefghjkmnpqrstuvwxyz23456789", out = "", a = new Uint32Array(8);
+    crypto.getRandomValues(a);
+    for (var i = 0; i < a.length; i++) out += chars[a[i] % chars.length];
+    $("add-password").value = out;
+  };
+  window.copyLogin = function () {
+    var text = "CareFlow login\nID: " + $("done-email").textContent + "\nPassword: " + $("done-password").textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+      .then(function () { CF.toast("Login copied"); }, function () { CF.toast("Select and copy the login by hand", "error"); });
+  };
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("add-modal").hidden) closeAdd(); });
+  document.querySelectorAll('input[name="add-type"]').forEach(function (r) {
+    r.addEventListener("change", function () {
+      var spec = document.querySelector('input[name="add-type"]:checked').value === "specialist";
+      $("add-specialty").hidden = !spec;
+      $("add-specialty").required = spec;
+    });
+  });
+  // Suggest the ID from the surname
+  $("add-name").addEventListener("input", function () {
+    if ($("add-username").dataset.touched) return;
+    var parts = this.value.replace(/^Dr\.?\s*/i, "").trim().split(/\s+/);
+    var sur = (parts[parts.length - 1] || "").toLowerCase().replace(/[^a-z0-9._-]/g, "");
+    $("add-username").value = sur ? sur + "@careflow.clinic" : "";
+  });
+  $("add-username").addEventListener("input", function () { this.dataset.touched = "1"; });
+
+  $("add-form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var spec = document.querySelector('input[name="add-type"]:checked').value === "specialist";
+    var password = $("add-password").value;
+    try {
+      var d = await CF.api("/api/doctors", { method: "POST", body: {
+        name: $("add-name").value, room: $("add-room").value,
+        type: spec ? $("add-specialty").value : "general",
+        avg_consult_min: Number($("add-avg").value) || 10,
+        username: $("add-username").value, password: password,
+      }});
+      this.reset();
+      delete $("add-username").dataset.touched;
+      $("add-specialty").hidden = true;
+      $("done-name").textContent = d.name;
+      $("done-email").textContent = d.username;
+      $("done-password").textContent = password;
+      $("done-queue").textContent = d.shared_queue ? "General (shared queue)" : d.type + " (own queue)";
+      $("add-form").hidden = true; $("add-done").hidden = false;
+      if (window.onDoctorAdded) window.onDoctorAdded(d);
+    } catch (err) {
+      $("add-error").textContent = err.message;
+      $("add-error").hidden = false;
+    }
+  });
+})();
+</script>

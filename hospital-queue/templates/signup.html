@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}CareFlow — Create Patient Account{% endblock %}
+{% set input_cls = "w-full rounded border border-light-outline-strong bg-light-surface px-3 py-2.5 text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none" %}
+{% block body %}
+<div class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
+  {% include "_auth_brand.html" %}
+  <main class="lg:col-span-6 flex items-center justify-center p-gutter-lg sm:p-gutter-xl bg-light-surface">
+    <div class="w-full max-w-md flex flex-col gap-gutter-lg">
+      <div class="flex flex-col gap-1.5">
+        <h2 class="font-headline text-headline-lg text-light-on-surface">Create your patient account</h2>
+        <p class="font-body text-body-md text-light-on-surface-variant">Save your details once, then join the queue from your phone in one tap.</p>
+      </div>
+      <form id="signup-form" class="flex flex-col gap-gutter-md" novalidate>
+        <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Full Name</span>
+          <input id="s-name" required maxlength="100" autocomplete="name" class="{{ input_cls }}"></label>
+        <div class="grid grid-cols-2 gap-gutter-md">
+          <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Phone Number</span>
+            <input id="s-phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="10 digits" class="{{ input_cls }} tabular-nums"></label>
+          <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Age</span>
+            <input id="s-age" type="number" min="0" max="130" class="{{ input_cls }} tabular-nums"></label>
+        </div>
+        <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Gender</span>
+          <select id="s-gender" class="{{ input_cls }}"><option value="">Prefer not to say</option><option>Male</option><option>Female</option><option>Other</option></select></label>
+        <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Email</span>
+          <input id="s-email" type="email" required autocomplete="email" autocapitalize="none" placeholder="you@example.com" class="{{ input_cls }}"></label>
+        <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Password</span>
+          <input id="s-password" type="password" required minlength="6" autocomplete="new-password" placeholder="At least 6 characters" class="{{ input_cls }}"></label>
+        <p id="s-error" hidden role="alert" class="px-3 py-2 rounded bg-light-emergency-container text-light-on-emergency-container font-label text-label-md"></p>
+        <button id="s-submit" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-3 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary disabled:opacity-60 font-label text-label-lg">Create Account</button>
+      </form>
+      <p class="font-label text-label-md text-light-on-surface-variant">Already have an account? <a href="{{ url_for('auth.login_page') }}" class="text-light-primary hover:underline">Sign in</a></p>
+    </div>
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  $("signup-form").addEventListener("submit", async function (e) {
+    e.preventDefault(); $("s-error").hidden = true; $("s-submit").disabled = true;
+    var phone = $("s-phone").value.replace(/\D/g, ""); if (phone.length === 12 && phone.indexOf("91") === 0) phone = phone.slice(2);
+    try {
+      var r = await CF.api("/api/signup", { method: "POST", noRedirect: true, body: {
+        name: $("s-name").value, phone: phone, age: $("s-age").value, gender: $("s-gender").value,
+        email: $("s-email").value, password: $("s-password").value } });
+      location.href = r.redirect;
+    } catch (err) {
+      $("s-error").innerHTML = CF.esc(err.message) + (err.status === 409
+        ? ' <a href="/login" class="underline font-semibold">Go to sign in</a>' : "");
+      $("s-error").hidden = false; $("s-submit").disabled = false;
+    }
+  });
+</script>
+{% endblock %}

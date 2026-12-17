@@ -1,0 +1,12 @@
+<header class="bg-light-surface border-b border-light-outline px-gutter-md py-3.5 flex items-center justify-between">
+  <div class="flex items-center gap-2.5">
+    <div class="w-8 h-8 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">medical_services</span>
+    </div>
+    <div>
+      <span class="font-headline text-title-md text-light-on-surface block leading-none">CareFlow Clinic</span>
+      {% if subtitle %}<span class="font-label text-label-sm text-light-on-surface-variant">{{ subtitle }}</span>{% endif %}
+    </div>
+  </div>
+  {{ badge|safe }}
+</header>

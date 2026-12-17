@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}CareFlow — Receptionist Sign Up{% endblock %}
+{% set input_cls = "w-full rounded border border-light-outline-strong bg-light-surface px-3 py-2.5 text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none" %}
+{% block body %}
+<div class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
+  {% include "_auth_brand.html" %}
+  <main class="lg:col-span-6 flex items-center justify-center p-gutter-lg sm:p-gutter-xl bg-light-surface">
+    <div class="w-full max-w-md flex flex-col gap-gutter-lg">
+      <div class="flex flex-col gap-1.5">
+        <h2 class="font-headline text-headline-lg text-light-on-surface">Receptionist sign up</h2>
+        <p class="font-body text-body-md text-light-on-surface-variant">You need the staff code from the clinic. Doctors don't sign up here: reception creates their login.</p>
+      </div>
+      <form id="staff-form" class="flex flex-col gap-gutter-md" novalidate>
+        <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Full Name</span>
+          <input id="f-name" required maxlength="60" autocomplete="name" placeholder="e.g. Kavya Menon" class="{{ input_cls }}"></label>
+        <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Email</span>
+          <input id="f-email" type="email" required autocomplete="email" autocapitalize="none" placeholder="name@careflow.clinic" class="{{ input_cls }}"></label>
+        <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Password</span>
+          <input id="f-password" type="password" required minlength="6" autocomplete="new-password" placeholder="At least 6 characters" class="{{ input_cls }}"></label>
+        <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Staff Code</span>
+          <input id="f-code" required autocomplete="off" autocapitalize="characters" placeholder="Given to you by the clinic" class="{{ input_cls }}"></label>
+        <p id="f-error" hidden role="alert" class="px-3 py-2 rounded bg-light-emergency-container text-light-on-emergency-container font-label text-label-md"></p>
+        <button id="f-submit" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-3 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary disabled:opacity-60 font-label text-label-lg">Create Receptionist Account</button>
+      </form>
+      <p class="font-label text-label-md text-light-on-surface-variant">Already have an account? <a href="{{ url_for('auth.login_page') }}" class="text-light-primary hover:underline">Sign in</a></p>
+    </div>
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  $("staff-form").addEventListener("submit", async function (e) {
+    e.preventDefault(); $("f-error").hidden = true; $("f-submit").disabled = true;
+    try {
+      var r = await CF.api("/api/signup/staff", { method: "POST", noRedirect: true, body: {
+        role: "receptionist", name: $("f-name").value, email: $("f-email").value,
+        password: $("f-password").value, staff_code: $("f-code").value } });
+      location.href = r.redirect;
+    } catch (err) { $("f-error").textContent = err.message; $("f-error").hidden = false; $("f-submit").disabled = false; }
+  });
+</script>
+{% endblock %}

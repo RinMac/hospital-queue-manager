@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}CareFlow Clinic — Patient Portal{% endblock %}
+{% set input_cls = "w-full rounded border border-light-outline-strong bg-light-surface px-3 py-2 text-body-md text-light-on-surface focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary focus:outline-none" %}
+{% block body %}
+<div class="min-h-screen max-w-md mx-auto flex flex-col bg-light-surface-dim">
+  {% with subtitle="Outpatient Queue Portal", badge='<span id="open-pill" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Open</span>' %}
+    {% include "_patient_header.html" %}
+  {% endwith %}
+
+  <main class="flex-1 p-gutter-md flex flex-col gap-gutter-lg">
+    <section class="flex flex-col gap-1">
+      <h1 class="font-headline text-headline-lg text-light-on-surface">Welcome to CareFlow</h1>
+      <p class="font-body text-body-md text-light-on-surface-variant">
+        No app download needed. Join today's walk-in queue or track your live token.
+      </p>
+    </section>
+
+    <section aria-label="Patient actions" class="flex flex-col gap-3">
+      <button type="button" onclick="document.getElementById('walkin-section').scrollIntoView({behavior: 'smooth'})" class="w-full text-left bg-light-surface border border-light-primary rounded-lg p-gutter-md flex items-center justify-between gap-gutter-md hover:bg-light-primary-container/40 transition-colors duration-state-change">
+        <div class="flex items-center gap-3">
+          <span class="w-10 h-10 rounded-lg bg-light-primary text-light-on-primary inline-flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">confirmation_number</span>
+          </span>
+          <div>
+            <h2 class="font-title text-title-md text-light-on-surface">Get Walk-in Token</h2>
+            <p class="font-body text-label-md text-light-on-surface-variant">Join today&#39;s live clinic queue</p>
+          </div>
+        </div>
+        <span class="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">chevron_right</span>
+      </button>
+
+      <div id="my-tokens" class="flex flex-col gap-3"></div>
+    </section>
+
+    <!-- Walk-in form -->
+    <section id="walkin-section" class="bg-light-surface border border-light-outline rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+      <h2 class="font-headline text-headline-md text-light-on-surface">Get Walk-in Token</h2>
+      <form id="walkin-form" class="flex flex-col gap-3" novalidate>
+        <label class="flex flex-col gap-1">
+          <span class="font-label text-label-md text-light-on-surface">Patient Name</span>
+          <input id="w-name" type="text" required maxlength="100" autocomplete="name" class="{{ input_cls }}">
+        </label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="flex flex-col gap-1">
+            <span class="font-label text-label-md text-light-on-surface">Phone Number</span>
+            <input id="w-phone" type="tel" inputmode="numeric" required autocomplete="tel" placeholder="10 digits" class="{{ input_cls }} tabular-nums">
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="font-label text-label-md text-light-on-surface">Age</span>
+            <input id="w-age" type="number" min="0" max="130" required class="{{ input_cls }} tabular-nums">
+          </label>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="flex flex-col gap-1">
+            <span class="font-label text-label-md text-light-on-surface">Gender</span>
+            <select id="w-gender" class="{{ input_cls }}">
+              <option value="">Prefer not to say</option>
+              <option>Male</option><option>Female</option><option>Other</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="font-label text-label-md text-light-on-surface">See a</span>
+            <select id="w-dept" class="{{ input_cls }}"></select>
+          </label>
+        </div>
+        <p class="font-label text-label-sm text-light-on-surface-variant">For an emergency, please go straight to the reception desk.</p>
+        <p id="w-error" hidden role="alert" class="px-3 py-2 rounded bg-light-emergency-container text-light-on-emergency-container font-label text-label-md"></p>
+        <button id="w-submit" type="submit" class="w-full mt-1 inline-flex items-center justify-center gap-2 px-gutter-md py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary disabled:opacity-60 font-label text-label-lg transition-colors duration-state-change">
+          <span>Confirm &amp; Get Token</span>
+        </button>
+      </form>
+    </section>
+  </main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = "cf-my-tokens";
+
+  function myTokens() {
+    try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; }
+  }
+  function today() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+
+  // Tokens taken on this phone today get a "Track" card.
+  function showMine() {
+    var list = myTokens().filter(function (t) { return t.date === today(); });
+    $("my-tokens").innerHTML = list.map(function (t) {
+      return '<a href="/t/' + encodeURIComponent(t.code) + '" class="w-full bg-light-surface border border-light-outline rounded-lg p-gutter-md flex items-center justify-between gap-gutter-md hover:border-light-primary transition-colors duration-state-change">' +
+        '<div class="flex items-center gap-3"><span class="w-10 h-10 rounded-lg bg-light-surface-container text-light-on-surface inline-flex items-center justify-center shrink-0">' +
+        '<span class="material-symbols-outlined text-[20px]" aria-hidden="true">qr_code_scanner</span></span>' +
+        '<div><h2 class="font-title text-title-md text-light-on-surface">Track Token ' + CF.esc(t.token_no) + '</h2>' +
+        '<p class="font-body text-label-md text-light-on-surface-variant">View live position &amp; wait time</p></div></div>' +
+        '<span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">chevron_right</span></a>';
+    }).join("");
+  }
+
+  async function loadDepartments() {
+    var deps = await CF.api("/api/departments");
+    var open = deps.filter(function (d) { return d.doctors.some(function (x) { return x.status !== "off"; }); });
+    $("w-dept").innerHTML = open.map(function (d) {
+      return '<option value="' + d.id + '">' + CF.esc(CF.deptLabel(d)) + " (" + d.waiting_count + " waiting)</option>";
+    }).join("") || '<option value="">Clinic closed</option>';
+    $("open-pill").textContent = open.length ? "Open" : "Closed";
+    $("w-submit").disabled = !open.length;
+  }
+
+  $("walkin-form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    $("w-error").hidden = true;
+    var phone = $("w-phone").value.replace(/\D/g, "");
+    if (phone.length === 12 && phone.indexOf("91") === 0) phone = phone.slice(2);
+    $("w-submit").disabled = true;
+    try {
+      var t = await CF.api("/api/checkin", { method: "POST", body: {
+        name: $("w-name").value, phone: phone, age: $("w-age").value,
+        gender: $("w-gender").value, department_id: $("w-dept").value,
+      }});
+      var list = myTokens().filter(function (x) { return x.date === today(); });
+      list.unshift({ code: t.public_code, token_no: t.token_no, date: today() });
+      localStorage.setItem(KEY, JSON.stringify(list.slice(0, 5)));
+      location.href = "/t/" + encodeURIComponent(t.public_code);
+    } catch (err) {
+      $("w-error").textContent = err.message;
+      $("w-error").hidden = false;
+      $("w-submit").disabled = false;
+    }
+  });
+
+  showMine();
+  loadDepartments().catch(function (e) { CF.toast(e.message, "error"); });
+</script>
+{% endblock %}

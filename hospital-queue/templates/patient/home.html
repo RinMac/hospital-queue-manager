@@ -1,0 +1,99 @@
+{% extends "patient/_layout.html" %}
+{% block title %}My Token — CareFlow Clinic{% endblock %}
+{% set input_cls = "w-full rounded border border-light-outline-strong bg-light-surface px-3 py-2 text-body-md text-light-on-surface focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary focus:outline-none" %}
+{% block content %}
+<!-- Active token (today) -->
+<section id="active" hidden class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+  <div id="called-banner" hidden role="alert" class="bg-light-primary text-light-on-primary rounded-lg p-gutter-md flex items-center gap-3">
+    <span class="material-symbols-outlined text-[28px]" aria-hidden="true">campaign</span>
+    <div><p class="font-headline text-headline-md">It's your turn</p><p id="called-text" class="font-label text-label-lg"></p></div>
+  </div>
+  <div class="flex items-center justify-between">
+    <span class="font-label text-label-sm text-light-on-surface-variant">TODAY'S TOKEN</span>
+    <span id="a-status" role="status"></span>
+  </div>
+  <div id="a-box" class="bg-light-primary-container rounded-lg p-gutter-md text-center flex flex-col gap-1">
+    <p id="a-token" class="font-display text-token-display-mobile text-light-on-primary-container tabular-nums"></p>
+    <p id="a-sub" class="font-label text-label-md text-light-on-surface-variant"></p>
+  </div>
+  <dl class="grid grid-cols-2 gap-gutter-md pt-3 border-t border-light-outline">
+    <div><dt class="font-label text-label-sm text-light-on-surface-variant">Patients Ahead</dt><dd id="a-ahead" class="font-label text-label-lg text-light-primary mt-0.5 tabular-nums"></dd></div>
+    <div><dt class="font-label text-label-sm text-light-on-surface-variant">Estimated Wait</dt><dd id="a-wait" class="font-label text-label-lg text-light-on-surface mt-0.5 tabular-nums"></dd></div>
+    <div><dt class="font-label text-label-sm text-light-on-surface-variant">Doctor</dt><dd id="a-doctor" class="font-label text-label-lg text-light-on-surface mt-0.5"></dd></div>
+    <div><dt class="font-label text-label-sm text-light-on-surface-variant">Room</dt><dd id="a-room" class="font-label text-label-lg text-light-on-surface mt-0.5"></dd></div>
+  </dl>
+</section>
+
+<!-- Take a token -->
+<section id="take" hidden class="flex flex-col gap-gutter-md">
+  <div class="flex flex-col gap-1">
+    <h1 class="font-headline text-headline-lg text-light-on-surface">Join today's queue</h1>
+    <p class="font-body text-body-md text-light-on-surface-variant">Your details are saved, so just pick who you need to see.</p>
+  </div>
+  <form id="take-form" class="bg-light-surface border border-light-outline rounded-lg p-gutter-md flex flex-col gap-3">
+    <label class="flex flex-col gap-1">
+      <span class="font-label text-label-md text-light-on-surface">See a</span>
+      <select id="t-dept" class="{{ input_cls }}"></select>
+    </label>
+    <p class="font-label text-label-sm text-light-on-surface-variant">For an emergency, please go straight to the reception desk.</p>
+    <p id="t-error" hidden role="alert" class="px-3 py-2 rounded bg-light-emergency-container text-light-on-emergency-container font-label text-label-md"></p>
+    <button id="t-submit" type="submit" class="w-full inline-flex items-center justify-center gap-2 px-gutter-md py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary disabled:opacity-60 font-label text-label-lg">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">confirmation_number</span>Get My Token
+    </button>
+  </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var lastStatus = null, deptsLoaded = false;
+  function today() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+
+  function showActive(t) {
+    $("active").hidden = false; $("take").hidden = true;
+    $("a-status").innerHTML = CF.statusBadge(t.status);
+    $("a-token").textContent = t.token_no;
+    $("a-sub").innerHTML = CF.esc(t.department_name + (t.shared_queue ? " • Shared Queue" : "")) + " " + CF.priorityBadge(t.priority);
+    $("a-ahead").textContent = t.status === "called" ? "It's you" : t.people_ahead === 0 ? "You're next" : t.people_ahead;
+    $("a-wait").textContent = t.status === "called" ? "Now" : CF.waitText(t.eta_min);
+    $("a-doctor").textContent = CF.doctorText(t);
+    $("a-room").textContent = t.room || "Shown when called";
+    $("called-banner").hidden = t.status !== "called";
+    $("called-text").textContent = "Please go to " + (t.room || "the consultation room") + ".";
+    if (t.status === "called" && lastStatus && lastStatus !== "called" && navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    lastStatus = t.status;
+  }
+
+  async function showTake() {
+    $("active").hidden = true; $("take").hidden = false;
+    if (deptsLoaded) return;
+    var deps = await CF.api("/api/departments");
+    var open = deps.filter(function (d) { return d.doctors.some(function (x) { return x.status !== "off"; }); });
+    $("t-dept").innerHTML = open.map(function (d) {
+      return '<option value="' + d.id + '">' + CF.esc(CF.deptLabel(d)) + " (" + d.waiting_count + " waiting)</option>";
+    }).join("") || '<option value="">Clinic closed right now</option>';
+    $("t-submit").disabled = !open.length;
+    deptsLoaded = true;
+  }
+
+  async function refresh() {
+    var mine = await CF.api("/api/my/tokens");
+    var active = mine.filter(function (t) { return t.visit_date === today() && (t.status === "waiting" || t.status === "called"); })[0];
+    if (active) showActive(active); else await showTake();
+  }
+
+  $("take-form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    $("t-error").hidden = true; $("t-submit").disabled = true;
+    try {
+      var t = await CF.api("/api/my/tokens", { method: "POST", body: { department_id: $("t-dept").value } });
+      CF.toast("Token " + t.token_no + " is yours");
+      showActive(t);
+    } catch (err) { $("t-error").textContent = err.message; $("t-error").hidden = false; }
+    finally { $("t-submit").disabled = false; }
+  });
+
+  CF.poll(refresh, 5000);
+</script>
+{% endblock %}
