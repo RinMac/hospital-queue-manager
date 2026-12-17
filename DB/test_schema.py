@@ -1,8 +1,7 @@
 """Schema-level tests: the database itself must refuse bad data.
-Run:  python -m unittest tests/test_schema.py -v
+Run:  py -m unittest discover -s DB
 """
 import os
-import re
 import sqlite3
 import sys
 import unittest
@@ -18,12 +17,14 @@ class SchemaTests(unittest.TestCase):
     def setUp(self):
         self.c = db.connect(":memory:")
         db.init_db(self.c)
-        self.c.execute("INSERT INTO doctor (id, name, room) VALUES (1,'Dr A','R1')")
+        self.c.execute("INSERT INTO doctors (name, room, token_prefix) VALUES ('Dr A','R1','A')")
+        self.c.execute("INSERT INTO doctors (name, room, token_prefix) VALUES ('Dr B','R2','B')")
         self.c.execute("INSERT INTO patients (name, created_at) VALUES ('P',?)", (NOW,))
 
-    def token(self, seq=1, code=None, **kw):
-        cols = dict(token_no=f"T-{seq:03d}", seq=seq, public_code=code or f"code{seq}",
-                    patient_id=1, visit_date=TODAY, created_at=NOW)
+    def token(self, seq=1, code=None, doctor=1, **kw):
+        prefix = "ABC"[doctor - 1]
+        cols = dict(token_no=f"{prefix}-{seq:03d}", seq=seq, public_code=code or f"code{doctor}{seq}",
+                    patient_id=1, doctor_id=doctor, visit_date=TODAY, created_at=NOW)
         cols.update(kw)
         keys = ",".join(cols)
         self.c.execute(f"INSERT INTO tokens ({keys}) VALUES ({','.join('?'*len(cols))})",
@@ -33,18 +34,19 @@ class SchemaTests(unittest.TestCase):
     def test_idempotent_init(self):
         db.init_db(self.c)
 
-    def test_only_one_doctor(self):
+    def test_duplicate_prefix_rejected(self):
         with self.assertRaises(sqlite3.IntegrityError):
-            self.c.execute("INSERT INTO doctor (id, name, room) VALUES (2,'Dr B','R2')")
+            self.c.execute("INSERT INTO doctors (name, room, token_prefix) VALUES ('Dr C','R3','A')")
 
-    def test_duplicate_seq_same_day_rejected(self):
+    def test_duplicate_seq_same_doctor_same_day_rejected(self):
         self.token(1)
         with self.assertRaises(sqlite3.IntegrityError):
             self.token(1, code="other")
 
-    def test_same_seq_next_day_ok(self):
+    def test_same_seq_other_doctor_or_day_ok(self):
         self.token(1)
-        self.token(1, code="b", visit_date="2026-12-21")
+        self.token(1, doctor=2)                                   # B-001 and A-001 both exist
+        self.token(1, code="nextday", visit_date="2026-12-21")    # numbering restarts daily
 
     def test_duplicate_public_code_rejected(self):
         self.token(1, code="same")
@@ -68,6 +70,8 @@ class SchemaTests(unittest.TestCase):
     def test_foreign_keys_enforced(self):
         with self.assertRaises(sqlite3.IntegrityError):
             self.token(1, patient_id=99)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.token(1, code="x", doctor=3)
 
     def test_bad_patient_data_rejected(self):
         with self.assertRaises(sqlite3.IntegrityError):
@@ -97,6 +101,8 @@ class SchemaTests(unittest.TestCase):
         t = self.token(1)
         with self.assertRaises(sqlite3.IntegrityError):
             self.c.execute("UPDATE tokens SET public_code='hacked' WHERE id=?", (t,))
+        with self.assertRaises(sqlite3.IntegrityError):   # can't move to the other doctor
+            self.c.execute("UPDATE tokens SET doctor_id=2 WHERE id=?", (t,))
 
     def test_transaction_rolls_back(self):
         with self.assertRaises(RuntimeError):
