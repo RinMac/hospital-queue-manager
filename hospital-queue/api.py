@@ -136,13 +136,28 @@ def doctor_queue(doctor_id):
     return jsonify(q.doctor_queue(get_db(), doctor_id, _base_url()))
 
 
+@bp.get("/doctors/<int:doctor_id>")
+@staff_required("reception")
+def doctor_details(doctor_id):
+    return jsonify(q.doctor_details(get_db(), doctor_id))
+
+
 @bp.patch("/doctors/<int:doctor_id>")
-@staff_required(own_doctor_arg="doctor_id")
+@staff_required("reception")
 def doctor_update(doctor_id):
+    """Reception only. {status} sets Available / On Break / Off Duty; any of
+    name, room, type, avg_consult_min, username, password edits the doctor."""
     body = _json_body()
-    if not isinstance(body, dict) or "status" not in body:
-        raise q.QueueError(400, "status is required")
-    return jsonify(q.set_doctor_status(get_db(), doctor_id, body["status"]))
+    if not isinstance(body, dict):
+        raise q.QueueError(400, "Request body must be a JSON object")
+    conn = get_db()
+    edits = {k: v for k, v in body.items() if k != "status"}
+    result = q.update_doctor(conn, doctor_id, edits) if edits else None
+    if "status" in body:
+        result = q.set_doctor_status(conn, doctor_id, body["status"])
+    if result is None:
+        raise q.QueueError(400, "Nothing to change")
+    return jsonify(result)
 
 
 # ---- logged-in patient ("my" routes) ------------------------------------------------
@@ -174,3 +189,32 @@ def my_tokens():
 def my_token_create():
     """Body: department_id (which doctor type to see)."""
     return jsonify(q.patient_take_token(get_db(), _patient_id(), _json_body(), _base_url())), 201
+
+
+# ---- medical notes ---------------------------------------------------------------------
+
+@bp.get("/tokens/<int:token_id>/notes")
+@staff_required()
+def note_get(token_id):
+    return jsonify(q.get_note(get_db(), token_id))
+
+
+@bp.put("/tokens/<int:token_id>/notes")
+@staff_required()
+def note_save(token_id):
+    """Doctor (own patient) or reception: {diagnosis, prescription, advice}."""
+    return jsonify(q.save_note(get_db(), token_id, _json_body(), current_user()))
+
+
+@bp.post("/tokens/<int:token_id>/notes/handoff")
+@staff_required("doctor")
+def note_handoff(token_id):
+    """Doctor: reception will type the notes in. Body: {message?}."""
+    return jsonify(q.hand_note_to_reception(get_db(), token_id,
+                                            request.get_json(silent=True) or {}, current_user()))
+
+
+@bp.get("/notes/pending")
+@staff_required("reception")
+def notes_pending():
+    return jsonify(q.pending_notes(get_db(), _base_url()))

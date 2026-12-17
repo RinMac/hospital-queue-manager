@@ -370,8 +370,8 @@ def patient_details(conn, patient_id, base_url=None):
     p = patient_profile(conn, patient_id)
     patient = repo.get_patient(conn, patient_id)
     account = repo.get_user_by_patient(conn, patient_id)
-    visits = [_token_dict(conn, t, base_url, with_position=False)
-              for t in repo.tokens_for_patient(conn, patient_id, limit=100)]
+    visits = _with_notes(conn, [_token_dict(conn, t, base_url, with_position=False)
+                                for t in repo.tokens_for_patient(conn, patient_id, limit=100)])
     p.update(created_at=patient["created_at"],
              account_email=account["username"] if account else None,
              visits=visits, visit_count=len(visits),
@@ -382,7 +382,13 @@ def patient_details(conn, patient_id, base_url=None):
 
 def my_tokens(conn, patient_id, base_url=None):
     """A logged-in patient's tokens, newest first (today's live ones have a position)."""
-    return [_token_dict(conn, t, base_url) for t in repo.tokens_for_patient(conn, patient_id)]
+    tokens = _with_notes(conn, [_token_dict(conn, t, base_url)
+                                for t in repo.tokens_for_patient(conn, patient_id)])
+    for t in tokens:   # patients see finished notes only, never the message to reception
+        n = t["note"]
+        t["note"] = None if n is None or n["pending_reception"] else {
+            k: n[k] for k in ("diagnosis", "prescription", "advice", "doctor_name", "updated_at")}
+    return tokens
 
 
 def patient_take_token(conn, patient_id, data, base_url=None):
@@ -507,12 +513,16 @@ def doctor_queue(conn, doctor_id, base_url=None):
     return {
         "doctor": _doctor_dict(doctor, counts, _shared_waiting(conn, doctor, today)),
         "shared_queue": shared,
-        "now_serving": _token_dict(conn, repo.current_called_token(conn, doctor_id, today),
-                                   base_url, with_position=False),
+        "now_serving": (_with_notes(conn, [now])[0] if (now := _token_dict(
+            conn, repo.current_called_token(conn, doctor_id, today), base_url,
+            with_position=False)) else None),
         "waiting": waiting,
         "skipped": [_token_dict(conn, t, base_url, with_position=False)
                     for t in _skipped_for(conn, doctor, today)],
         "done_count": counts.get(doctor_id, {}).get("done", 0),
+        # finished today, with their medical-note state, for the "Seen Today" tab
+        "seen": _with_notes(conn, [_token_dict(conn, t, base_url, with_position=False)
+                                   for t in repo.seen_by_doctor(conn, doctor_id, today)]),
     }
 
 
@@ -609,6 +619,74 @@ def register_doctor(conn, data):
                  department_name=dep["name"], department_code=dep["code"],
                  shared_queue=is_shared(dep["code"]))
         return d
+
+
+def doctor_details(conn, doctor_id):
+    """Reception's edit form: the doctor plus their type and login email."""
+    doctor = _get_doctor_or_404(conn, doctor_id)
+    dep = repo.get_department(conn, doctor["department_id"])
+    user = repo.get_user_by_doctor(conn, doctor_id)
+    d = _doctor_dict(doctor)
+    d.update(type="general" if is_shared(dep["code"]) else dep["name"],
+             department_name=dep["name"], shared_queue=is_shared(dep["code"]),
+             username=user["username"] if user else None)
+    return d
+
+
+def update_doctor(conn, doctor_id, data):
+    """Reception edits a doctor: name, room, type, avg_consult_min, login email
+    (username) and, optionally, a new password. Fields left out stay as they are."""
+    if not isinstance(data, dict):
+        raise QueueError(400, "Request body must be a JSON object")
+    import auth
+    from werkzeug.security import generate_password_hash
+    with transaction(conn):
+        doctor = _get_doctor_or_404(conn, doctor_id)
+        current = doctor_details(conn, doctor_id)
+        name = data.get("name", doctor["name"])
+        room = data.get("room", doctor["room"])
+        for field, value in (("name", name), ("room", room)):
+            if not isinstance(value, str) or not value.strip():
+                raise QueueError(400, f"{field} is required")
+            if len(value.strip()) > 60:
+                raise QueueError(400, f"{field} is too long (max 60 characters)")
+        avg = data.get("avg_consult_min", doctor["avg_consult_min"])
+        if isinstance(avg, bool) or not isinstance(avg, (int, float)) or not 1 <= avg <= 120:
+            raise QueueError(400, "avg_consult_min must be a number from 1 to 120")
+        dep_id = doctor["department_id"]
+        new_type = data.get("type")
+        if new_type is not None:
+            if not isinstance(new_type, str) or not new_type.strip() or len(new_type.strip()) > 60:
+                raise QueueError(400, "type is required (general or a specialty)")
+            dep = _department_for_type(conn, new_type)
+            if dep["id"] != dep_id:
+                # A specialist's waiting patients belong to their queue; anyone in the
+                # room belongs to this doctor. Finish those before changing the type.
+                busy = ("waiting", "called") if not current["shared_queue"] else ("called",)
+                if repo.count_open_tokens_of_doctor(conn, doctor_id, _today(), busy):
+                    raise QueueError(409, "This doctor still has patients today. Change the "
+                                          "type after their queue is finished.")
+                dep_id = dep["id"]
+        repo.update_doctor(conn, doctor_id, name.strip(), dep_id, room.strip(), avg)
+        user = repo.get_user_by_doctor(conn, doctor_id)
+        if user is not None:
+            username = user["username"]
+            if data.get("username") not in (None, "", user["username"]):
+                try:
+                    username = auth.validate_email(data["username"])
+                except auth.AuthError as e:
+                    raise QueueError(e.status_code, e.message)
+                other = repo.get_user_by_username(conn, username)
+                if other is not None and other["id"] != user["id"]:
+                    raise QueueError(409, "An account with that email already exists")
+            repo.update_user_login(conn, user["id"], username, name.strip())
+            if data.get("password"):
+                try:
+                    _, password = auth.validate_credentials(username, data["password"])
+                except auth.AuthError as e:
+                    raise QueueError(e.status_code, e.message)
+                repo.update_password(conn, user["id"], generate_password_hash(password))
+        return doctor_details(conn, doctor_id)
 
 
 def set_doctor_status(conn, doctor_id, status):
@@ -716,3 +794,97 @@ def _search_text(text):
     text = (text or "").strip()
     m = re.fullmatch(r"(?i)pt-?0*(\d+)", text)
     return m.group(1) if m else text
+
+
+# ---- medical notes ---------------------------------------------------------------------
+# One note per visit. The doctor writes it after the exam, or hands it to
+# reception (e.g. a paper prescription) who types it in. Staff see it on the
+# patient's page; the patient sees finished notes under My Visits.
+
+NOTE_FIELDS = ("diagnosis", "prescription", "advice")
+NOTE_MAX = 2000
+
+
+def _note_dict(row, doctor_name=None):
+    if row is None:
+        return None
+    return {"token_id": row["token_id"], "diagnosis": row["diagnosis"],
+            "prescription": row["prescription"], "advice": row["advice"],
+            "pending_reception": bool(row["pending_reception"]),
+            "handoff_note": row["handoff_note"],
+            "written_by": row["written_by_name"], "written_by_role": row["written_by_role"],
+            "doctor_name": doctor_name, "updated_at": row["updated_at"]}
+
+
+def _with_notes(conn, tokens):
+    notes = repo.notes_for_tokens(conn, [t["id"] for t in tokens])
+    for t in tokens:
+        t["note"] = _note_dict(notes.get(t["id"]), t.get("doctor_name"))
+    return tokens
+
+
+def _note_token(conn, token_id, user):
+    """The token a note is for, checked against who is asking."""
+    token = repo.get_token(conn, token_id)
+    if token is None:
+        raise QueueError(404, "Token not found")
+    if token["status"] not in ("called", "done"):
+        raise QueueError(409, "Notes can be added once the patient has seen the doctor")
+    if user["role"] == "doctor" and token["doctor_id"] != user["doctor_id"]:
+        raise QueueError(403, "You can only write notes for your own patients")
+    return token
+
+
+def get_note(conn, token_id):
+    token = repo.get_token(conn, token_id)
+    if token is None:
+        raise QueueError(404, "Token not found")
+    return _note_dict(repo.get_note_for_token(conn, token_id), token["doctor_name"])
+
+
+def save_note(conn, token_id, data, user):
+    """Doctor (own patient) or reception writes the note. Saving clears the
+    'for reception' flag."""
+    if not isinstance(data, dict):
+        raise QueueError(400, "Request body must be a JSON object")
+    values = {}
+    for f in NOTE_FIELDS:
+        v = data.get(f)
+        if v is not None and not isinstance(v, str):
+            raise QueueError(400, f"{f} must be text")
+        v = (v or "").strip()
+        if len(v) > NOTE_MAX:
+            raise QueueError(400, f"{f} is too long (max {NOTE_MAX} characters)")
+        values[f] = v or None
+    if not any(values.values()):
+        raise QueueError(400, "Write a diagnosis, prescription or advice")
+    with transaction(conn):
+        token = _note_token(conn, token_id, user)
+        repo.save_note(conn, token_id, token["patient_id"], token["doctor_id"],
+                       pending_reception=0, handoff_note=None, written_by=user["id"],
+                       now=_timestamp(), **values)
+    return get_note(conn, token_id)
+
+
+def hand_note_to_reception(conn, token_id, data, user):
+    """Doctor asks reception to type the notes in (e.g. from a paper slip)."""
+    message = (data or {}).get("message") if isinstance(data, dict) else None
+    if message is not None and not isinstance(message, str):
+        raise QueueError(400, "message must be text")
+    message = (message or "").strip()[:500] or None
+    with transaction(conn):
+        token = _note_token(conn, token_id, user)
+        old = repo.get_note_for_token(conn, token_id)
+        repo.save_note(conn, token_id, token["patient_id"], token["doctor_id"],
+                       diagnosis=old["diagnosis"] if old else None,
+                       prescription=old["prescription"] if old else None,
+                       advice=old["advice"] if old else None,
+                       pending_reception=1, handoff_note=message, written_by=user["id"],
+                       now=_timestamp())
+    return get_note(conn, token_id)
+
+
+def pending_notes(conn, base_url=None):
+    """Visits whose notes the doctor handed to reception, oldest first."""
+    return _with_notes(conn, [_token_dict(conn, t, base_url, with_position=False)
+                              for t in repo.pending_notes(conn)])

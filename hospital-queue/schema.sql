@@ -104,3 +104,24 @@ BEFORE UPDATE OF token_no, seq, public_code, patient_id, department_id, visit_da
 BEGIN
     SELECT RAISE(ABORT, 'token identity fields are immutable');
 END;
+
+-- Medical notes: one per visit (token), written by the doctor after the exam,
+-- or handed to reception to type in (pending_reception = 1 until they do).
+-- Staff see them on the patient's page; the patient sees their own in My Visits.
+CREATE TABLE IF NOT EXISTS visit_notes (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_id          INTEGER NOT NULL UNIQUE REFERENCES tokens(id),
+    patient_id        INTEGER NOT NULL REFERENCES patients(id),
+    doctor_id         INTEGER REFERENCES doctors(id),
+    diagnosis         TEXT,
+    prescription      TEXT,
+    advice            TEXT,                     -- advice / follow-up
+    pending_reception INTEGER NOT NULL DEFAULT 0 CHECK (pending_reception IN (0,1)),
+    handoff_note      TEXT,                     -- doctor's message to reception
+    written_by        INTEGER REFERENCES users(id),
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_visit_notes_patient ON visit_notes (patient_id);
+CREATE INDEX IF NOT EXISTS idx_visit_notes_pending ON visit_notes (pending_reception);

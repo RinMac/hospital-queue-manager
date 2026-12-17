@@ -101,7 +101,13 @@ def current_user():
     if "user" not in g:
         from db import get_db
         uid = session.get("user_id")
-        g.user = repo.get_user(get_db(), uid) if uid else None
+        user = repo.get_user(get_db(), uid) if uid else None
+        # After the database is reset, id 3 may be someone else (or nobody):
+        # only trust the session if it still names the same account.
+        if user is not None and session.get("username") != user["username"]:
+            session.clear()
+            user = None
+        g.user = user
     return g.user
 
 
@@ -139,6 +145,13 @@ def login_required(*roles):
     return staff_required(*roles)
 
 
+def start_session(user):
+    session.clear()
+    session["user_id"] = user["id"]
+    session["username"] = user["username"]
+    session.permanent = True
+
+
 def home_for(user):
     if user["role"] == "patient":
         return url_for("pages.patient_home")
@@ -165,9 +178,7 @@ def api_login():
     body = request.get_json(silent=True) or {}
     user = authenticate(get_db(), body.get("username"), body.get("password"))
     check_role(user, body.get("role"))
-    session.clear()
-    session["user_id"] = user["id"]
-    session.permanent = True
+    start_session(user)
     nxt = body.get("next") or ""
     # only allow local paths, never another site
     if not (nxt.startswith("/") and not nxt.startswith("//")):
@@ -217,9 +228,7 @@ def api_signup():
         # Someone who already signed up and tries again: if it's their patient
         # account and the password matches, just sign them in.
         if existing["role"] == "patient" and check_password_hash(existing["password_hash"], password):
-            session.clear()
-            session["user_id"] = existing["id"]
-            session.permanent = True
+            start_session(existing)
             return jsonify(user=user_dict(existing), redirect=url_for("pages.patient_home"),
                            existing=True), 200
         raise AuthError(409, "This email already has an account. Sign in instead.")
@@ -229,9 +238,7 @@ def api_signup():
         patient_id = q.create_patient(conn, profile)
         user_id = create_user(conn, email, password, "patient", profile["name"],
                               patient_id=patient_id)
-    session.clear()
-    session["user_id"] = user_id
-    session.permanent = True
+    start_session(repo.get_user(conn, user_id))
     return jsonify(user=user_dict(repo.get_user(conn, user_id)),
                    redirect=url_for("pages.patient_home")), 201
 
@@ -273,7 +280,5 @@ def api_staff_signup():
     with transaction(conn):
         user_id = create_user(conn, email, password, "reception", name.strip())
     user = repo.get_user(conn, user_id)
-    session.clear()
-    session["user_id"] = user["id"]
-    session.permanent = True
+    start_session(user)
     return jsonify(user=user_dict(user), redirect=home_for(user)), 201

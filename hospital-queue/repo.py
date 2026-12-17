@@ -58,6 +58,17 @@ def list_doctors(conn, department_id=None):
                         (department_id,)).fetchall()
 
 
+def update_doctor(conn, doctor_id, name, department_id, room, avg_consult_min):
+    conn.execute("UPDATE doctors SET name = ?, department_id = ?, room = ?, avg_consult_min = ? "
+                 "WHERE id = ?", (name, department_id, room, avg_consult_min, doctor_id))
+
+
+def count_open_tokens_of_doctor(conn, doctor_id, today, statuses):
+    marks = ",".join("?" * len(statuses))
+    return conn.execute(f"SELECT COUNT(*) AS n FROM tokens WHERE doctor_id = ? AND visit_date = ? "
+                        f"AND status IN ({marks})", (doctor_id, today, *statuses)).fetchone()["n"]
+
+
 def update_doctor_status(conn, doctor_id, status):
     conn.execute("UPDATE doctors SET status = ? WHERE id = ?", (status, doctor_id))
 
@@ -304,6 +315,14 @@ def department_code_taken(conn, code):
     return conn.execute("SELECT 1 FROM departments WHERE code = ?", (code,)).fetchone() is not None
 
 
+def seen_by_doctor(conn, doctor_id, day):
+    """Patients this doctor finished today, latest first."""
+    return conn.execute(_TOKEN_SELECT + """
+        WHERE t.doctor_id = ? AND t.visit_date = ? AND t.status = 'done'
+        ORDER BY t.completed_at DESC, t.id DESC
+    """, (doctor_id, day)).fetchall()
+
+
 def tokens_for_day(conn, day):
     """Every token of the day for the reception table, in serving order."""
     return conn.execute(_TOKEN_SELECT + """
@@ -346,6 +365,16 @@ def tokens_for_patient(conn, patient_id, limit=30):
     """, (patient_id, limit)).fetchall()
 
 
+def get_user_by_doctor(conn, doctor_id):
+    return conn.execute("SELECT * FROM users WHERE doctor_id = ? ORDER BY id LIMIT 1",
+                        (doctor_id,)).fetchone()
+
+
+def update_user_login(conn, user_id, username, display_name):
+    conn.execute("UPDATE users SET username = ?, display_name = ? WHERE id = ?",
+                 (username, display_name, user_id))
+
+
 def get_user_by_patient(conn, patient_id):
     return conn.execute("SELECT * FROM users WHERE patient_id = ? ORDER BY id LIMIT 1",
                         (patient_id,)).fetchone()
@@ -362,3 +391,44 @@ def get_user_by_username(conn, username):
 
 def update_password(conn, user_id, password_hash):
     conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id))
+
+
+# ---- medical notes ---------------------------------------------------------------------
+
+def get_note_for_token(conn, token_id):
+    return conn.execute("""
+        SELECT n.*, u.display_name AS written_by_name, u.role AS written_by_role
+        FROM visit_notes n LEFT JOIN users u ON u.id = n.written_by
+        WHERE n.token_id = ?""", (token_id,)).fetchone()
+
+
+def notes_for_tokens(conn, token_ids):
+    if not token_ids:
+        return {}
+    marks = ",".join("?" * len(token_ids))
+    rows = conn.execute(f"""
+        SELECT n.*, u.display_name AS written_by_name, u.role AS written_by_role
+        FROM visit_notes n LEFT JOIN users u ON u.id = n.written_by
+        WHERE n.token_id IN ({marks})""", tuple(token_ids)).fetchall()
+    return {r["token_id"]: r for r in rows}
+
+
+def save_note(conn, token_id, patient_id, doctor_id, *, diagnosis, prescription, advice,
+              pending_reception, handoff_note, written_by, now):
+    """Insert or replace the note of a visit (one per token)."""
+    conn.execute("""
+        INSERT INTO visit_notes (token_id, patient_id, doctor_id, diagnosis, prescription, advice,
+                                 pending_reception, handoff_note, written_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(token_id) DO UPDATE SET
+            diagnosis = excluded.diagnosis, prescription = excluded.prescription,
+            advice = excluded.advice, pending_reception = excluded.pending_reception,
+            handoff_note = excluded.handoff_note, written_by = excluded.written_by,
+            updated_at = excluded.updated_at
+    """, (token_id, patient_id, doctor_id, diagnosis, prescription, advice,
+          pending_reception, handoff_note, written_by, now, now))
+
+
+def pending_notes(conn):
+    return conn.execute(_TOKEN_SELECT.replace("FROM tokens t", "FROM visit_notes n JOIN tokens t ON t.id = n.token_id", 1) + """
+        WHERE n.pending_reception = 1 ORDER BY n.updated_at""").fetchall()

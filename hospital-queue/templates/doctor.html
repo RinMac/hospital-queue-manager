@@ -5,7 +5,7 @@
 {% block body %}
 <div class="min-h-screen flex">
   <!-- Doctor Sidebar -->
-  <aside class="w-60 shrink-0 bg-light-surface border-r border-light-outline min-h-screen hidden lg:flex flex-col justify-between p-gutter-md">
+  <aside class="w-60 shrink-0 bg-light-surface border-r border-light-outline sticky top-0 h-screen overflow-y-auto hidden lg:flex flex-col justify-between p-gutter-md">
     <div class="flex flex-col gap-gutter-lg">
       <div class="flex items-center gap-3 px-2 py-1">
         <div class="w-9 h-9 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
@@ -17,7 +17,7 @@
         </div>
       </div>
       <nav aria-label="Doctor navigation" class="flex flex-col gap-1">
-        {% for tab, icon, label in [("console", "dashboard", "Dashboard"), ("queue", "format_list_numbered", "My Queue"), ("skipped", "person_off", "Skipped Patients")] %}
+        {% for tab, icon, label in [("console", "dashboard", "Dashboard"), ("queue", "format_list_numbered", "My Queue"), ("skipped", "person_off", "Skipped Patients"), ("seen", "clinical_notes", "Seen Today")] %}
         <button type="button" data-nav="{{ tab }}" onclick="switchDocTab('{{ tab }}')" class="flex items-center gap-3 px-3 py-2.5 rounded font-label text-label-md text-left">
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{{ icon }}</span>
           <span>{{ label }}</span>
@@ -52,11 +52,9 @@
       <div class="flex items-center gap-3">
         <span id="hdr-room" class="font-label text-label-md text-light-on-surface"></span>
       </div>
-      <div class="flex items-center gap-2" role="group" aria-label="Doctor availability controls">
-        <span class="font-label text-label-sm text-light-on-surface-variant mr-1">Availability:</span>
-        <button type="button" onclick="setAvailability('available')" id="avail-available">Available</button>
-        <button type="button" onclick="setAvailability('break')" id="avail-break">On Break</button>
-        <button type="button" onclick="setAvailability('off')" id="avail-off">Off</button>
+      <div class="flex items-center gap-2">
+        <span class="font-label text-label-sm text-light-on-surface-variant mr-1" title="Reception sets your status">Status:</span>
+        <span id="my-status"></span>
         <button type="button" onclick="CF.logout()" aria-label="Sign out" class="lg:hidden ml-1 p-1.5 rounded border border-light-outline text-light-on-surface-variant hover:bg-light-surface-container">
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
         </button>
@@ -74,6 +72,7 @@
           <button type="button" role="tab" onclick="switchDocTab('console')" id="tab-console">Main Console</button>
           <button type="button" role="tab" onclick="switchDocTab('queue')" id="tab-queue">Detailed Queue</button>
           <button type="button" role="tab" onclick="switchDocTab('skipped')" id="tab-skipped">Skipped</button>
+          <button type="button" role="tab" onclick="switchDocTab('seen')" id="tab-seen">Seen Today</button>
         </div>
       </div>
 
@@ -116,6 +115,10 @@
             <button id="btn-done" type="button" onclick="completeCurrentVisit()" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-surface text-light-primary border border-light-outline-strong hover:bg-light-primary-container disabled:opacity-50 font-label text-label-lg transition-colors duration-state-change">
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>
               <span>Complete Visit</span>
+            </button>
+            <button id="btn-notes" type="button" onclick="notesForCurrent()" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-surface text-light-primary border border-light-outline-strong hover:bg-light-primary-container disabled:opacity-50 font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">clinical_notes</span>
+              <span id="btn-notes-label">Medical Notes</span>
             </button>
             <button id="btn-skip" type="button" onclick="skipCurrentPatient()" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded text-light-on-surface-variant hover:bg-light-surface-container disabled:opacity-50 font-label text-label-lg transition-colors duration-state-change">
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">skip_next</span>
@@ -173,6 +176,27 @@
         </section>
       </div>
 
+      <!-- TAB 4: SEEN TODAY (medical notes) -->
+      <div id="view-seen" hidden class="flex flex-col gap-gutter-md">
+        <section class="bg-light-surface border border-light-outline rounded-lg overflow-hidden">
+          <div class="px-gutter-md py-3 border-b border-light-outline flex items-center justify-between">
+            <h2 class="font-headline text-headline-md text-light-on-surface">Seen Today</h2>
+            <button type="button" onclick="switchDocTab('console')" class="font-label text-label-sm text-light-primary hover:underline">← Back to Main Console</button>
+          </div>
+          <p class="px-gutter-md pt-3 font-label text-label-md text-light-on-surface-variant">Add the medical notes for each patient, or send them to reception to type in.</p>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container border-b border-light-outline"><tr>
+                {% for h in ["Token", "Patient Name", "Age / Gender", "Finished", "Notes", ""] %}
+                <th scope="col" class="px-gutter-md py-3 font-label text-label-md text-light-on-surface-variant">{{ h }}</th>
+                {% endfor %}</tr></thead>
+              <tbody id="seen-tbody" class="divide-y divide-light-outline"></tbody>
+            </table>
+          </div>
+          <p id="no-seen" hidden class="px-gutter-md py-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">No finished visits yet today.</p>
+        </section>
+      </div>
+
       <!-- TAB 3: SKIPPED PATIENTS -->
       <div id="view-skipped" hidden class="flex flex-col gap-gutter-md">
         <div class="bg-light-surface border border-light-outline rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
@@ -190,6 +214,7 @@
 {% endblock %}
 
 {% block scripts %}
+{% include "_notes_modal.html" %}
 <script>
   var DOCTOR_ID = {{ doctor_id }};
   var TAB_ON = {{ tab_on|tojson }}, TAB_OFF = {{ tab_off|tojson }};
@@ -198,7 +223,7 @@
 
   function switchDocTab(t) {
     tab = t;
-    ["console", "queue", "skipped"].forEach(function (x) {
+    ["console", "queue", "skipped", "seen"].forEach(function (x) {
       $("view-" + x).hidden = x !== t;
       $("tab-" + x).className = x === t ? TAB_ON : TAB_OFF;
     });
@@ -206,14 +231,6 @@
       b.className = "flex items-center gap-3 px-3 py-2.5 rounded font-label text-left " + (b.dataset.nav === t
         ? "bg-light-primary text-light-on-primary text-label-lg"
         : "text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface text-label-md");
-    });
-  }
-
-  function paintAvailability(status) {
-    ["available", "break", "off"].forEach(function (s) {
-      $("avail-" + s).className = s === status
-        ? "px-3 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm border border-light-primary"
-        : "px-3 py-1.5 rounded-full bg-light-surface text-light-on-surface-variant font-label text-label-sm border border-light-outline hover:bg-light-surface-container";
     });
   }
 
@@ -228,7 +245,7 @@
     $("side-initials").textContent = CF.initials(d.name);
     $("side-name").textContent = d.name;
     $("side-sub").textContent = d.room;
-    paintAvailability(d.status);
+    $("my-status").innerHTML = CF.doctorStatusBadge(d.status, !!q.now_serving);
 
     $("wait-label").textContent = "Waiting in " + (shared ? "Shared Queue" : "My Queue");
     $("doc-wait-count").textContent = q.waiting.length;
@@ -250,7 +267,21 @@
       $("cur-detail").textContent = q.waiting.length ? "Press Call Next Patient to start" : "Nobody is waiting right now";
       $("cur-box").className = $("cur-box").className.replace(/bg-light-\S+-container/, "bg-light-primary-container");
     }
-    $("btn-done").disabled = $("btn-skip").disabled = !cur;
+    $("btn-done").disabled = $("btn-skip").disabled = $("btn-notes").disabled = !cur;
+    $("btn-notes-label").textContent = cur && cur.note ? "Edit Notes" : "Medical Notes";
+    var todo = q.seen.filter(function (t) { return !t.note; }).length;
+    $("tab-seen").textContent = "Seen Today (" + q.seen.length + (todo ? ", " + todo + " without notes" : "") + ")";
+    $("seen-tbody").innerHTML = q.seen.map(function (t, i) {
+      return "<tr>" +
+        '<td class="px-gutter-md py-3 font-label text-label-lg text-light-primary tabular-nums whitespace-nowrap">' + CF.esc(t.token_no) + "</td>" +
+        '<td class="px-gutter-md py-3 font-body text-body-md text-light-on-surface whitespace-nowrap">' + CF.esc(t.patient_name) + "</td>" +
+        '<td class="px-gutter-md py-3 font-body text-body-md text-light-on-surface-variant whitespace-nowrap">' + CF.esc(CF.ageGender(t)) + "</td>" +
+        '<td class="px-gutter-md py-3 font-body text-body-md text-light-on-surface-variant tabular-nums whitespace-nowrap">' + CF.time(t.completed_at) + "</td>" +
+        '<td class="px-gutter-md py-3 whitespace-nowrap">' + CFNotes.badge(t.note) + "</td>" +
+        '<td class="px-gutter-md py-3 text-right whitespace-nowrap"><button type="button" onclick="notesForSeen(' + i + ')" class="font-label text-label-md text-light-primary hover:underline">' +
+          (t.note ? "View / Edit" : "Add Notes") + "</button></td></tr>";
+    }).join("");
+    $("no-seen").hidden = q.seen.length > 0;
     $("btn-next").disabled = d.status === "off";
 
     var mine = stats.doctors.filter(function (s) { return s.id === DOCTOR_ID; })[0] || {};
@@ -307,12 +338,16 @@
     if (!state || !state.now_serving) return;
     act(function () { return CF.api("/api/tokens/" + state.now_serving.id + "/skip", { method: "POST" }); });
   }
+  function notesForCurrent() {
+    if (state && state.now_serving) CFNotes.open(state.now_serving, { handoff: true, onSaved: refresh });
+  }
+  function notesForSeen(i) {
+    CFNotes.open(state.seen[i], { handoff: true, onSaved: refresh });
+  }
   function recallSkipped(id) {
     act(function () { return CF.api("/api/tokens/" + id + "/recall", { method: "POST" }); });
   }
-  function setAvailability(status) {
-    act(function () { return CF.api("/api/doctors/" + DOCTOR_ID, { method: "PATCH", body: { status: status } }); });
-  }
+
 
   switchDocTab("console");
   CF.poll(refresh, 4000);

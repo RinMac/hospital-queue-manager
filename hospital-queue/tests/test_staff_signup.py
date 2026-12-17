@@ -219,3 +219,119 @@ def test_signing_up_again_signs_you_in(path):
     assert again.get_json()["redirect"] == "/patient"
     wrong = new_client(path).post("/api/signup", json=dict(body, password="other123"))
     assert wrong.status_code == 409 and "Sign in" in wrong.get_json()["error"]
+
+
+# ---- doctor editing, status, sessions, notes ----------------------------------------------
+
+def test_reception_edits_a_doctor(path):
+    from conftest import login
+    rec = login(new_client(path))
+    d = rec.get("/api/doctors/1").get_json()
+    assert d["username"] == "sharma@careflow.clinic" and d["type"] == "general"
+    r = rec.patch("/api/doctors/1", json={"name": "Dr. R. Sharma", "room": "Room 5",
+                                         "username": "rsharma@careflow.clinic", "password": "newpass1"})
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()["room"] == "Room 5" and r.get_json()["username"] == "rsharma@careflow.clinic"
+    # old login gone, new one works
+    assert new_client(path).post("/api/login", json={"username": "sharma@careflow.clinic",
+                                                     "password": seed.DOCTOR_PASSWORD}).status_code == 401
+    assert new_client(path).post("/api/login", json={"username": "rsharma@careflow.clinic",
+                                                     "password": "newpass1"}).status_code == 200
+    # make Dr. Iyer a specialist: own queue, shows up for patients
+    r = rec.patch("/api/doctors/2", json={"type": "Dermatology"})
+    assert r.status_code == 200 and r.get_json()["shared_queue"] is False
+    assert dept_names(rec) == ["General", "Dermatology"]
+    assert rec.patch("/api/doctors/2", json={"username": "rsharma@careflow.clinic"}).status_code == 409
+    assert rec.patch("/api/doctors/2", json={"room": ""}).status_code == 400
+
+
+def test_specialist_with_patients_cannot_change_type(path):
+    from conftest import login
+    rec = login(new_client(path))
+    rec.patch("/api/doctors/2", json={"type": "Dermatology"})
+    dep = next(d for d in rec.get("/api/departments").get_json() if d["name"] == "Dermatology")
+    rec.post("/api/tokens", json={"name": "Asha", "department_id": dep["id"]})
+    r = rec.patch("/api/doctors/2", json={"type": "general"})
+    assert r.status_code == 409
+
+
+def test_only_reception_changes_doctor_status(path):
+    from conftest import login
+    doc = login(new_client(path), "sharma")
+    assert doc.patch("/api/doctors/1", json={"status": "break"}).status_code == 403
+    rec = login(new_client(path))
+    assert rec.patch("/api/doctors/1", json={"status": "off"}).get_json()["status"] == "off"
+
+
+def test_old_session_is_dropped_after_reset(tmp_path, clock):
+    p1 = str(tmp_path / "a.db")
+    c = db.connect(p1); seed.seed_clinic(c, setup="general"); c.close()
+    client = new_client(p1)
+    from conftest import login
+    login(client, "sharma")
+    assert client.get("/api/me").get_json()["role"] == "doctor"
+    # the database is reset and user ids now belong to other people
+    c = db.connect(p1)
+    c.execute("DELETE FROM users")
+    c.execute("DELETE FROM sqlite_sequence WHERE name = 'users'")
+    seed.seed_empty(c)
+    import auth
+    with db.transaction(c):
+        for i in range(3):
+            auth.create_user(c, f"x{i}@careflow.clinic", "secret12", "reception", f"X{i}")
+    c.close()
+    assert client.get("/api/me").status_code == 401
+    assert client.get("/").headers["Location"].endswith("/login")
+
+
+def test_empty_seed_has_only_reception():
+    import tempfile, os
+    with tempfile.TemporaryDirectory() as d:
+        c = db.connect(os.path.join(d, "e.db"))
+        seed.seed_empty(c)
+        assert [u["role"] for u in c.execute("SELECT role FROM users")] == ["reception"]
+        assert c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] == 0
+        assert c.execute("SELECT COUNT(*) FROM patients").fetchone()[0] == 0
+        c.close()
+
+
+def test_medical_notes(path):
+    from conftest import login
+    rec = login(new_client(path))
+    anon = new_client(path)
+    anon.post("/api/signup", json={"email": "ravi@example.com", "password": "secret12",
+                                   "name": "Ravi K", "phone": "9876511111"})
+    tok = anon.post("/api/my/tokens", json={}).get_json()
+    sharma, iyer = login(new_client(path), "sharma"), login(new_client(path), "iyer")
+    # not seen yet
+    assert sharma.put(f"/api/tokens/{tok['id']}/notes", json={"diagnosis": "x"}).status_code == 409
+    # Ravi may be behind the seeded queue; call until it's him
+    for _ in range(20):
+        now = sharma.post("/api/doctors/1/next").get_json()["now_serving"]
+        if now and now["id"] == tok["id"]:
+            break
+    assert iyer.put(f"/api/tokens/{tok['id']}/notes", json={"diagnosis": "x"}).status_code == 403
+    assert sharma.put(f"/api/tokens/{tok['id']}/notes", json={}).status_code == 400
+    # doctor hands it to reception
+    h = sharma.post(f"/api/tokens/{tok['id']}/notes/handoff", json={"message": "Rx on paper slip"})
+    assert h.get_json()["pending_reception"] is True
+    pend = rec.get("/api/notes/pending").get_json()
+    assert [t["id"] for t in pend] == [tok["id"]] and pend[0]["note"]["handoff_note"] == "Rx on paper slip"
+    # patient sees nothing while it's with reception
+    assert anon.get("/api/my/tokens").get_json()[0]["note"] is None
+    # reception types it in
+    n = rec.put(f"/api/tokens/{tok['id']}/notes", json={"diagnosis": "Viral fever",
+                                                         "prescription": "Paracetamol 500 mg",
+                                                         "advice": "Rest, fluids"}).get_json()
+    assert n["pending_reception"] is False and n["written_by_role"] == "reception"
+    assert rec.get("/api/notes/pending").get_json() == []
+    mine = anon.get("/api/my/tokens").get_json()[0]["note"]
+    assert mine["diagnosis"] == "Viral fever" and "handoff_note" not in mine
+    # staff see it on the patient page; doctor sees it in Seen Today once done
+    pid = anon.get("/api/my/profile").get_json()["id"]
+    assert rec.get(f"/api/patients/{pid}").get_json()["visits"][0]["note"]["advice"] == "Rest, fluids"
+    sharma.post(f"/api/tokens/{tok['id']}/done")
+    seen = sharma.get("/api/doctors/1/queue").get_json()["seen"]
+    assert seen[0]["id"] == tok["id"] and seen[0]["note"]["diagnosis"] == "Viral fever"
+    # patients can't touch notes endpoints
+    assert anon.get(f"/api/tokens/{tok['id']}/notes").status_code == 403

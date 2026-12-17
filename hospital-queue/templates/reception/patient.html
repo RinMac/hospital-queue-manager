@@ -42,7 +42,7 @@
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse">
           <thead class="bg-light-surface-container border-b border-light-outline"><tr>
-            {% for h in ["Date", "Token", "Doctor", "Registered", "Called", "Status"] %}
+            {% for h in ["Date", "Token", "Doctor", "Registered", "Called", "Status", "Medical Notes"] %}
             <th scope="col" class="px-gutter-md py-2.5"><span class="font-label text-label-md text-light-on-surface-variant">{{ h }}</span></th>
             {% endfor %}</tr></thead>
           <tbody id="v-tbody" class="divide-y divide-light-outline"></tbody>
@@ -78,15 +78,29 @@
     $("s-visits").textContent = p.visit_count;
     $("s-seen").textContent = p.seen_count;
     $("s-last").textContent = p.last_visit ? CF.dateLabel(p.last_visit) : "—";
-    $("v-tbody").innerHTML = p.visits.map(function (v) {
+    visits = p.visits;
+    $("v-tbody").innerHTML = p.visits.map(function (v, i) {
+      var canNote = v.status === "called" || v.status === "done";
+      var noteCell = canNote ? CFNotes.badge(v.note) + ' <button type="button" onclick="openNote(' + i + ')" class="ml-1 font-label text-label-sm text-light-primary hover:underline">' + (v.note ? "View / Edit" : "Add") + '</button>' : "—";
+      var noteRow = v.note && !v.note.pending_reception
+        ? '<tr class="bg-light-surface-dim"><td></td><td colspan="6" class="px-gutter-md pb-3 pt-1 font-body text-body-md text-light-on-surface whitespace-pre-line">' + noteText(v.note) + '</td></tr>' : "";
       return '<tr>' + td(CF.dateLabel(v.visit_date)) +
         td('<span class="font-label text-label-lg text-light-primary tabular-nums">' + CF.esc(v.token_no) + '</span> ' + CF.priorityBadge(v.priority)) +
         td(CF.esc(v.doctor_name || (v.department_name + " (shared)"))) +
         td(CF.time(v.created_at)) + td(v.called_at ? CF.time(v.called_at) : "—") +
-        td(CF.tokenBadge(v)) + '</tr>';
+        td(CF.tokenBadge(v)) + td(noteCell) + '</tr>' + noteRow;
     }).join("");
     $("v-empty").hidden = p.visits.length > 0;
   }
+  var visits = [];
+  function noteText(n) {
+    var parts = [];
+    if (n.diagnosis) parts.push("<b>Diagnosis:</b> " + CF.esc(n.diagnosis));
+    if (n.prescription) parts.push("<b>Prescription:</b> " + CF.esc(n.prescription));
+    if (n.advice) parts.push("<b>Advice:</b> " + CF.esc(n.advice));
+    return parts.join("<br>");
+  }
+  function openNote(i) { CFNotes.open(visits[i], { handoff: false, onSaved: load }); }
   CF.api("/api/departments").then(updateHeader);
   CF.poll(load, 10000);
 </script>

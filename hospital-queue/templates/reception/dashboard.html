@@ -41,6 +41,13 @@
   {% endfor %}
 </section>
 
+<!-- Medical notes doctors handed to reception -->
+<section id="pending-notes" hidden class="bg-light-waiting-container/40 border border-light-outline rounded-lg p-gutter-md flex flex-col gap-gutter-sm" aria-label="Notes to type in">
+  <h2 class="font-headline text-title-md text-light-on-surface flex items-center gap-2">
+    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">clinical_notes</span>Medical notes to type in</h2>
+  <div id="pending-list" class="flex flex-col gap-2"></div>
+</section>
+
 <!-- Doctors: status at a glance, reception can change it -->
 <section class="flex flex-col gap-gutter-sm" aria-label="Doctors">
   <div class="flex items-center justify-between">
@@ -147,7 +154,8 @@
   }
 
   async function refresh() {
-    var r = await Promise.all([CF.api("/api/tokens"), CF.api("/api/stats"), CF.api("/api/departments")]);
+    var r = await Promise.all([CF.api("/api/tokens"), CF.api("/api/stats"), CF.api("/api/departments"), CF.api("/api/notes/pending")]);
+    renderPending(r[3]);
     tokens = r[0]; departments = r[2];
     var s = r[1];
     document.getElementById("card-total").textContent = s.registered;
@@ -215,6 +223,20 @@
     } catch (e) { CF.toast(e.message, "error"); }
   }
   window.onDoctorAdded = refresh;
+
+  var pending = [];
+  function renderPending(list) {
+    pending = list;
+    document.getElementById("pending-notes").hidden = !list.length;
+    document.getElementById("pending-list").innerHTML = list.map(function (t, i) {
+      return '<div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded bg-light-surface border border-light-outline">' +
+        '<div><p class="font-label text-label-lg text-light-on-surface"><span class="text-light-primary tabular-nums">' + CF.esc(t.token_no) + '</span> ' + CF.esc(t.patient_name) +
+        ' <span class="font-label text-label-sm text-light-on-surface-variant">from ' + CF.esc(t.doctor_name || "") + '</span></p>' +
+        (t.note && t.note.handoff_note ? '<p class="font-label text-label-md text-light-on-surface-variant">“' + CF.esc(t.note.handoff_note) + '”</p>' : '') + '</div>' +
+        '<button type="button" onclick="typeNotes(' + i + ')" class="px-3 py-1.5 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary font-label text-label-md">Type in Notes</button></div>';
+    }).join("");
+  }
+  function typeNotes(i) { CFNotes.open(pending[i], { handoff: false, onSaved: refresh }); }
 
   CF.poll(refresh, 5000);
 </script>

@@ -10,7 +10,7 @@
 {% block body %}
 <div class="min-h-screen flex">
   <!-- Persistent Left Sidebar -->
-  <aside class="w-60 shrink-0 bg-light-surface border-r border-light-outline min-h-screen hidden lg:flex flex-col justify-between p-gutter-md">
+  <aside class="w-60 shrink-0 bg-light-surface border-r border-light-outline sticky top-0 h-screen overflow-y-auto hidden lg:flex flex-col justify-between p-gutter-md">
     <div class="flex flex-col gap-gutter-lg">
       <div class="flex items-center gap-3 px-2 py-1">
         <div class="w-9 h-9 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
@@ -84,6 +84,7 @@
   </div>
 </div>
 {% include "reception/_add_doctor.html" %}
+{% include "_notes_modal.html" %}
 <script>
   document.getElementById("me-initials").textContent = CF.initials({{ user.display_name|tojson }});
   (function clock() {

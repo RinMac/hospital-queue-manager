@@ -12,10 +12,21 @@
 <script>
   CF.api("/api/my/tokens").then(function (rows) {
     document.getElementById("list").innerHTML = rows.map(function (t) {
-      return '<a href="/t/' + encodeURIComponent(t.public_code) + '" class="bg-light-surface border border-light-outline rounded-lg p-gutter-md flex items-center justify-between gap-gutter-md hover:border-light-primary">' +
+      var n = t.note, notes = "";
+      if (n) {
+        var line = function (label, v) { return v ? '<p class="font-body text-body-md text-light-on-surface whitespace-pre-line"><span class="font-label text-label-md text-light-on-surface-variant">' + label + ':</span> ' + CF.esc(v) + '</p>' : ""; };
+        notes = '<div class="mt-3 pt-3 border-t border-light-outline flex flex-col gap-1">' +
+          '<p class="font-label text-label-sm text-light-primary uppercase tracking-wider">Doctor\'s notes</p>' +
+          line("Diagnosis", n.diagnosis) + line("Prescription", n.prescription) + line("Advice", n.advice) + '</div>';
+      }
+      var live = t.status === "waiting" || t.status === "called";
+      var head = '<div class="flex items-center justify-between gap-gutter-md">' +
         '<div><p class="font-label text-label-lg text-light-primary tabular-nums">' + CF.esc(t.token_no) + ' ' + CF.priorityBadge(t.priority) + '</p>' +
         '<p class="font-label text-label-md text-light-on-surface-variant">' + CF.dateLabel(t.visit_date) + ' • ' + CF.esc(t.department_name) +
-        (t.doctor_name ? ' • ' + CF.esc(t.doctor_name) : '') + '</p></div>' + CF.statusBadge(t.status) + '</a>';
+        (t.doctor_name ? ' • ' + CF.esc(t.doctor_name) : '') + '</p></div>' + CF.tokenBadge(t) + '</div>';
+      return live
+        ? '<a href="/t/' + encodeURIComponent(t.public_code) + '" class="block bg-light-surface border border-light-outline rounded-lg p-gutter-md hover:border-light-primary">' + head + notes + '</a>'
+        : '<div class="bg-light-surface border border-light-outline rounded-lg p-gutter-md">' + head + notes + '</div>';
     }).join("");
     document.getElementById("empty").hidden = rows.length > 0;
   }).catch(function (e) { CF.toast(e.message, "error"); });
