@@ -5,11 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}CareFlow{% endblock %}</title>
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="manifest" href="{{ url_for('pages.manifest') }}">
+  <meta name="theme-color" content="#123F46">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="CareFlow">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icons/apple-touch-icon.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <script src="{{ url_for('static', filename='js/careflow.js') }}"></script>
 </head>
 <body class="{% block body_class %}bg-light-surface-dim text-light-on-surface font-body antialiased{% endblock %}">
 {% block body %}{% endblock %}
 {% block scripts %}{% endblock %}
+<script>
+  // Installable app: register the service worker (works on HTTPS or localhost).
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register("{{ url_for('pages.service_worker') }}", { scope: "/" }).catch(function () {});
+  }
+</script>
 </body>
 </html>

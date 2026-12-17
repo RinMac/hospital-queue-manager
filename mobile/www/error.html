@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CareFlow · Can't connect</title>
+  <link rel="stylesheet" href="start.css">
+  <script src="start.js"></script>
+</head>
+<body>
+  <div class="card">
+    <div class="logo"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path d="M13 8h6v5h5v6h-5v5h-6v-5H8v-6h5z" fill="#fff"/></svg></div>
+    <h1>Can't reach the clinic</h1>
+    <p>Check that this phone is on the clinic Wi-Fi and the CareFlow server is running.<br><b id="where"></b></p>
+    <button type="button" id="retry">Try again</button>
+    <button type="button" class="link" id="change">Change clinic server</button>
+  </div>
+<script>
+  var url = saved();
+  document.getElementById("where").textContent = url.replace(/^https?:\/\//, "");
+  document.getElementById("retry").addEventListener("click", function () {
+    if (url) open(url); else location.replace("index.html");
+  });
+  document.getElementById("change").addEventListener("click", function () {
+    location.replace("index.html?setup=1");
+  });
+</script>
+</body>
+</html>

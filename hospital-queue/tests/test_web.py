@@ -233,3 +233,21 @@ def test_old_users_table_is_upgraded(tmp_path):
     conn.execute("INSERT INTO users (username, password_hash, role, display_name, created_at) "
                  "VALUES ('p@x.co', 'x', 'patient', 'P', 'now')")
     conn.close()
+
+
+# ---- installable app (PWA) ----------------------------------------------------------
+
+def test_pwa_files_are_public(db_path):
+    anon = fresh_client(db_path)
+    m = anon.get("/manifest.webmanifest")
+    assert m.status_code == 200 and m.mimetype == "application/manifest+json"
+    data = m.get_json(force=True)
+    assert data["display"] == "standalone" and data["start_url"].startswith("/")
+    for icon in data["icons"]:
+        assert anon.get(icon["src"]).status_code == 200, icon["src"]
+    sw = anon.get("/sw.js")
+    assert sw.status_code == 200 and sw.headers["Service-Worker-Allowed"] == "/"
+    assert "no-cache" in sw.headers["Cache-Control"]
+    assert anon.get("/offline").status_code == 200
+    page = anon.get("/login").get_data(as_text=True)
+    assert 'rel="manifest"' in page and "apple-touch-icon" in page

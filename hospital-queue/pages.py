@@ -9,7 +9,8 @@ and the QR image itself.
 """
 import io
 
-from flask import Blueprint, abort, redirect, render_template, send_file, url_for
+from flask import (Blueprint, abort, current_app, redirect, render_template, send_file,
+                   send_from_directory, url_for)
 
 import queue_logic as q
 from auth import current_user, home_for, login_required, staff_required, user_dict
@@ -27,6 +28,31 @@ def inject_user():
 @bp.get("/favicon.ico")
 def favicon():
     return redirect(url_for("static", filename="img/favicon.svg"))
+
+
+# ---- installable app (PWA) ---------------------------------------------------------
+# The manifest and service worker live at the site root so the app's scope is
+# the whole site. The Android app (mobile/) loads these same pages.
+
+@bp.get("/manifest.webmanifest")
+def manifest():
+    resp = send_from_directory(current_app.static_folder, "manifest.webmanifest",
+                               mimetype="application/manifest+json", max_age=3600)
+    return resp
+
+
+@bp.get("/sw.js")
+def service_worker():
+    resp = send_from_directory(current_app.static_folder + "/js", "sw.js",
+                               mimetype="text/javascript", max_age=0)
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
+
+
+@bp.get("/offline")
+def offline():
+    return render_template("offline.html")
 
 
 @bp.get("/")

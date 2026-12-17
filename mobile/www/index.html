@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CareFlow</title>
+  <link rel="stylesheet" href="start.css">
+  <script src="start.js"></script>
+</head>
+<body>
+  <div class="card">
+    <div class="logo"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path d="M13 8h6v5h5v6h-5v5h-6v-5H8v-6h5z" fill="#fff"/></svg></div>
+    <h1>CareFlow Clinic</h1>
+
+    <div id="connecting" hidden>
+      <p>Connecting to <b id="where"></b>…</p>
+      <button type="button" class="link" id="change">Change clinic server</button>
+    </div>
+
+    <form id="setup" hidden>
+      <p>Enter the address of your clinic's CareFlow server. You only need to do this once.</p>
+      <div class="err" id="err" hidden></div>
+      <label for="url">Server address</label>
+      <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="192.168.1.5:5000" required>
+      <div class="hint">It is printed in the server window when you run <b>python app.py</b>, for example http://192.168.1.5:5000</div>
+      <button type="submit" id="go">Connect</button>
+    </form>
+  </div>
+
+<script>
+  var setup = document.getElementById("setup"), connecting = document.getElementById("connecting");
+  var input = document.getElementById("url"), err = document.getElementById("err"), go = document.getElementById("go");
+
+  function showSetup(message) {
+    connecting.hidden = true; setup.hidden = false;
+    input.value = saved().replace(/^http:\/\//, "");
+    err.hidden = !message; err.textContent = message || "";
+  }
+
+  setup.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var url = normalise(input.value);
+    if (!url) return;
+    go.disabled = true; go.textContent = "Checking…"; err.hidden = true;
+    check(url).then(function (ok) {
+      go.disabled = false; go.textContent = "Connect";
+      if (!ok) return showSetup("No CareFlow server answered at " + url + ". Check the address, that the server is running, and that this phone is on the clinic Wi-Fi.");
+      save(url); open(url);
+    });
+  });
+  document.getElementById("change").addEventListener("click", function () { showSetup(); });
+
+  var url = saved();
+  if (url && !/[?&]setup=1/.test(location.search)) {
+    document.getElementById("where").textContent = url.replace(/^https?:\/\//, "");
+    connecting.hidden = false;
+    // Short pause so "Change clinic server" can be tapped before we leave.
+    setTimeout(function () { if (!connecting.hidden) open(url); }, 900);
+  } else {
+    showSetup();
+  }
+</script>
+</body>
+</html>

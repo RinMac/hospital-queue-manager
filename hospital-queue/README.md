@@ -137,6 +137,11 @@ cd frontend-build && npm install && npm run build
 Not built from the design yet: appointment booking with time slots, settings, and the
 separate mobile-only staff screens (the web screens are responsive instead).
 
+## Mobile app
+
+The pages are installable as an app (PWA: manifest, icons, service worker, `/offline`),
+and `../mobile/` wraps them in an Android app (APK). See `../mobile/README.md`.
+
 ## Files
 | File | What it does |
 |---|---|

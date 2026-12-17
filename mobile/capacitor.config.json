@@ -1,0 +1,14 @@
+{
+  "appId": "clinic.careflow.app",
+  "appName": "CareFlow",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true,
+    "allowNavigation": ["*"],
+    "errorPath": "error.html"
+  },
+  "android": {
+    "backgroundColor": "#123F46"
+  }
+}

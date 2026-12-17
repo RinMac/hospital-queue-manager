@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Offline · CareFlow{% endblock %}
+{% block body %}
+<main class="min-h-screen flex flex-col items-center justify-center gap-gutter-md p-gutter-lg text-center">
+  <div class="w-14 h-14 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center">
+    <span class="material-symbols-outlined text-[28px]" aria-hidden="true">wifi_off</span>
+  </div>
+  <h1 class="font-headline text-headline-md text-light-on-surface">Can't reach the clinic</h1>
+  <p class="font-body text-body-md text-light-on-surface-variant max-w-md">
+    Check that this phone is on the clinic Wi-Fi and the CareFlow server is running, then try again.
+  </p>
+  <button type="button" onclick="location.reload()" class="px-gutter-lg py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg">Try again</button>
+</main>
+{% endblock %}
