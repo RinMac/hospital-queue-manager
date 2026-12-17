@@ -19,6 +19,38 @@
   No doctors yet. Use the + button at the bottom right to add the first doctor.
 </p>
 
+<!-- Edit Doctor dialog -->
+<div id="edit-modal" hidden class="fixed inset-0 z-50 bg-light-on-surface/40 flex items-center justify-center p-gutter-md">
+  <form id="edit-form" class="bg-light-surface border border-light-outline rounded-lg max-w-lg w-full p-gutter-lg shadow-sm flex flex-col gap-gutter-md max-h-[95vh] overflow-y-auto">
+    <div class="flex items-center justify-between">
+      <h3 class="font-headline text-headline-md text-light-on-surface">Edit Doctor</h3>
+      <button type="button" onclick="closeEdit()" aria-label="Close" class="p-1 rounded text-light-on-surface-variant hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span></button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+      <label class="flex flex-col gap-1.5 sm:col-span-2"><span class="font-label text-label-md text-light-on-surface">Doctor Name</span>
+        <input id="ed-name" required maxlength="60" class="{{ input_cls }}"></label>
+      <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Consultation Room</span>
+        <input id="ed-room" required maxlength="60" class="{{ input_cls }}"></label>
+      <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Usual minutes per patient</span>
+        <input id="ed-avg" type="number" min="1" max="120" class="{{ input_cls }} tabular-nums"></label>
+      <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Doctor Type</span>
+        <select id="ed-kind" class="{{ input_cls }}"><option value="general">General (shared queue)</option><option value="specialist">Specialist (own queue)</option></select></label>
+      <label id="ed-spec-row" class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Specialty</span>
+        <input id="ed-specialty" maxlength="60" placeholder="e.g. Paediatrics" class="{{ input_cls }}"></label>
+      <label class="flex flex-col gap-1.5 sm:col-span-2"><span class="font-label text-label-md text-light-on-surface">Login Email (ID)</span>
+        <input id="ed-username" type="email" autocomplete="off" class="{{ input_cls }}"></label>
+      <label class="flex flex-col gap-1.5 sm:col-span-2"><span class="font-label text-label-md text-light-on-surface flex items-center justify-between">New Password
+        <button type="button" onclick="edGenerate()" class="font-label text-label-sm text-light-primary hover:underline">Generate</button></span>
+        <input id="ed-password" type="text" minlength="6" autocomplete="off" placeholder="Leave empty to keep the current password" class="{{ input_cls }} font-mono"></label>
+    </div>
+    <p id="ed-error" hidden role="alert" class="px-3 py-2 rounded bg-light-emergency-container text-light-on-emergency-container font-label text-label-md"></p>
+    <div class="flex justify-end gap-gutter-sm">
+      <button type="button" onclick="closeEdit()" class="px-gutter-md py-2 rounded border border-light-outline-strong text-light-on-surface font-label text-label-md">Cancel</button>
+      <button type="submit" class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary font-label text-label-md">Save Changes</button>
+    </div>
+  </form>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -40,7 +72,8 @@
       '<div class="flex items-center justify-between border-b border-light-outline pb-3 gap-gutter-sm">' +
         '<div><span class="font-label text-label-sm text-light-primary uppercase tracking-wider">' + CF.esc(tag) + '</span>' +
         '<h2 class="font-headline text-headline-md text-light-on-surface mt-0.5">' + CF.esc(doc.name) + '</h2></div>' +
-        CF.doctorStatusBadge(doc.status, !!serving) + '</div>' +
+        '<div class="flex items-center gap-2">' + CF.doctorStatusBadge(doc.status, !!serving) +
+        '<button type="button" onclick="openEdit(' + doc.id + ')" aria-label="Edit ' + CF.esc(doc.name) + '" title="Edit doctor" class="p-1.5 rounded border border-light-outline text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span></button></div></div>' +
       '<div class="p-gutter-md rounded border border-light-outline bg-light-surface-dim flex items-center justify-between">' +
         '<div><p class="font-label text-label-sm text-light-on-surface-variant">Currently Serving</p>' + servingHtml + '</div>' +
         '<span class="px-2.5 py-1 rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm">' + CF.esc(doc.room) + '</span></div>' +
@@ -82,6 +115,41 @@
   }
 
   window.onDoctorAdded = refresh;
+
+  var editing = null;
+  function edKind() { $("ed-spec-row").hidden = $("ed-kind").value !== "specialist"; }
+  $("ed-kind").addEventListener("change", edKind);
+  async function openEdit(id) {
+    try {
+      var d = await CF.api("/api/doctors/" + id);
+      editing = d;
+      $("ed-name").value = d.name; $("ed-room").value = d.room; $("ed-avg").value = Math.round(d.avg_consult_min);
+      $("ed-kind").value = d.shared_queue ? "general" : "specialist";
+      $("ed-specialty").value = d.shared_queue ? "" : d.type;
+      $("ed-username").value = d.username || ""; $("ed-password").value = "";
+      $("ed-error").hidden = true; edKind();
+      $("edit-modal").hidden = false; $("ed-name").focus();
+    } catch (e) { CF.toast(e.message, "error"); }
+  }
+  function closeEdit() { $("edit-modal").hidden = true; editing = null; }
+  function edGenerate() {
+    var chars = "abcdefghjkmnpqrstuvwxyz23456789", out = "", a = new Uint32Array(8);
+    crypto.getRandomValues(a);
+    for (var i = 0; i < a.length; i++) out += chars[a[i] % chars.length];
+    $("ed-password").value = out;
+  }
+  $("edit-form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var body = { name: $("ed-name").value, room: $("ed-room").value,
+                 avg_consult_min: Number($("ed-avg").value) || 10, username: $("ed-username").value,
+                 type: $("ed-kind").value === "specialist" ? $("ed-specialty").value : "general" };
+    if ($("ed-password").value) body.password = $("ed-password").value;
+    try {
+      var d = await CF.api("/api/doctors/" + editing.id, { method: "PATCH", body: body });
+      CF.toast(d.name + " updated" + (body.password ? ". New password: " + body.password : ""));
+      closeEdit(); refresh();
+    } catch (err) { $("ed-error").textContent = err.message; $("ed-error").hidden = false; }
+  });
   CF.poll(refresh, 5000);
 </script>
 {% endblock %}

@@ -1,9 +1,10 @@
-"""Reset the database with sample doctors (and patients).
+"""Reset the database.
 
-    python seed.py                   # clinic: 2 general doctors sharing one queue
-    python seed.py --mixed ...       # clinic: 1 general doctor + 1 specialist
-    python seed.py --with-patients   # plus a morning of sample patients for the demo
-    python seed.py --empty           # no doctors: register them via POST /api/doctors
+    python seed.py                   # real start: empty clinic, only the reception login.
+                                     #   Reception then adds the doctors (+ button).
+    python seed.py --demo            # demo: 2 general doctors sharing one queue + demo logins
+    python seed.py --demo --mixed    # demo: 1 general doctor + 1 specialist
+    python seed.py --with-patients   # demo plus a morning of sample patients
     python seed.py --hospital ...    # hospital mode (on hold): 4 departments, 6 doctors
 
 WARNING: deletes the existing database file first.
@@ -81,8 +82,23 @@ def doctor_username(name):
     return name.replace("Dr.", "").split()[-1].lower() + "@" + EMAIL_DOMAIN
 
 
+def create_reception_login(conn):
+    with db.transaction(conn):
+        if repo.get_user_by_username(conn, RECEPTION_LOGIN[0]) is None:
+            auth.create_user(conn, *RECEPTION_LOGIN, "reception", "Front Desk")
+
+
+def seed_empty(conn):
+    """A fresh clinic: the General doctor type (no doctors yet) and the reception login."""
+    db.init_schema(conn)
+    with db.transaction(conn):
+        if repo.get_department_by_code(conn, "GEN") is None:
+            repo.insert_department(conn, "General", "GEN")
+    create_reception_login(conn)
+
+
 def create_logins(conn):
-    """Reception account plus one login per doctor (username = surname)."""
+    """Demo: reception account, one login per doctor (username = surname), a demo patient."""
     with db.transaction(conn):
         if repo.get_user_by_username(conn, RECEPTION_LOGIN[0]) is None:
             auth.create_user(conn, *RECEPTION_LOGIN, "reception", "Front Desk")
@@ -151,8 +167,8 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--with-patients", action="store_true",
                         help="also register sample patients for the demo")
-    parser.add_argument("--empty", action="store_true",
-                        help="no doctors: register them with POST /api/doctors")
+    parser.add_argument("--demo", action="store_true",
+                        help="add demo doctors and logins (default: empty clinic)")
     parser.add_argument("--mixed", action="store_true",
                         help="clinic with 1 general doctor + 1 specialist (own queue)")
     parser.add_argument("--hospital", action="store_true",
@@ -165,9 +181,8 @@ def main():
             os.remove(args.db + suffix)
     conn = db.connect(args.db)
     try:
-        if args.empty:
-            db.init_schema(conn)
-            create_logins(conn)
+        if not (args.demo or args.with_patients or args.mixed or args.hospital):
+            seed_empty(conn)
         elif args.hospital:
             seed(conn, with_patients=args.with_patients)
         else:
@@ -178,7 +193,8 @@ def main():
               f"doctors: {len(repo.list_doctors(conn))}")
         if args.with_patients:
             print(f"  patients today: {q.stats_today(conn)['registered']}")
-        print("\n  Logins (change before real use):")
+        print("\n  Logins (change before real use):" if args.demo or args.with_patients or args.mixed
+              or args.hospital else "\n  Login (set QUEUE_RECEPTION_PASSWORD before seeding to change it):")
         for u in conn.execute("SELECT username, role, display_name FROM users ORDER BY id"):
             pw = {"reception": RECEPTION_LOGIN[1], "doctor": DOCTOR_PASSWORD,
                   "patient": PATIENT_LOGIN[1]}[u["role"]]
