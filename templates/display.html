@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Public Waiting Room — Live Token Display{% endblock %}
+{% block body %}
+<div class="min-h-screen flex flex-col">
+  <!-- Full-Screen TV Header -->
+  <header class="bg-light-primary text-light-on-primary px-gutter-xl py-4 flex flex-wrap items-center justify-between gap-gutter-md">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-lg bg-light-surface text-light-primary flex items-center justify-center">
+        <span class="material-symbols-outlined text-[24px]" aria-hidden="true">medical_services</span>
+      </div>
+      <div>
+        <h1 class="font-headline text-headline-lg text-light-on-primary leading-tight">CareFlow Clinic Live Patient Queue</h1>
+        <p class="font-label text-label-md text-light-primary-container">Please watch for your token and proceed to the room shown when called</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-gutter-md">
+      <button id="voice-btn" type="button" onclick="enableVoice()" class="inline-flex items-center gap-2 px-gutter-md py-2 rounded bg-light-secondary text-light-on-secondary hover:bg-light-surface hover:text-light-primary font-label text-label-md transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">volume_off</span>
+        <span>Turn On Voice Calls</span>
+      </button>
+      <span id="clock" class="font-headline text-headline-md text-light-on-primary tabular-nums"></span>
+    </div>
+  </header>
+
+  <main class="flex-1 p-gutter-xl max-w-7xl w-full mx-auto flex flex-col gap-gutter-lg">
+    <p id="offline" hidden class="px-gutter-md py-2 rounded bg-light-emergency-container text-light-on-emergency-container font-label text-label-lg text-center">Connection to the clinic server lost. Retrying…</p>
+    <section id="rooms" aria-label="Doctor rooms live queues" aria-live="polite" class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg items-stretch"></section>
+    <p id="no-rooms" hidden class="text-center font-headline text-headline-md text-light-on-surface-variant py-section">No doctors are registered yet.</p>
+
+    <!-- Recent Token Calls Ticker -->
+    <section class="bg-light-surface border border-light-outline rounded-lg px-gutter-lg py-4 flex flex-wrap items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">notifications_active</span>
+        <span class="font-label text-label-lg text-light-on-surface">Recent Calls:</span>
+      </div>
+      <div id="recent" class="flex flex-wrap items-center gap-3"></div>
+    </section>
+  </main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var voiceOn = false, seen = null;   // seen: ids+times of calls already announced
+
+  (function clock() {
+    $("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    setTimeout(clock, 10000);
+  })();
+
+  function speak(text) {
+    if (!("speechSynthesis" in window)) return;
+    var msg = new SpeechSynthesisUtterance(text);
+    msg.rate = 0.9;
+    window.speechSynthesis.speak(msg);
+  }
+  function spellToken(no) {          // "GEN-004" -> "G E N 4" reads more clearly
+    var p = no.split("-");
+    return p[0].split("").join(" ") + " " + parseInt(p[1], 10);
+  }
+  // Browsers only allow speech after someone clicks the page once.
+  function enableVoice() {
+    voiceOn = true;
+    $("voice-btn").innerHTML = '<span class="material-symbols-outlined text-[18px]" aria-hidden="true">volume_up</span><span>Voice Calls On — Test</span>';
+    speak("Voice announcements are on.");
+    $("voice-btn").onclick = function () { speak("This is a test call."); };
+  }
+
+  function tokenTile(t, emergency) {
+    return '<div class="' + (emergency ? "bg-light-emergency-container text-light-on-emergency-container border-emergency"
+                                       : "bg-light-surface-dim text-light-on-surface border-light-outline") +
+      ' border rounded p-3 text-center font-headline text-headline-md tabular-nums">' + CF.esc(t.token_no) + "</div>";
+  }
+
+  function roomCard(dep, doc, latest) {
+    var hot = latest && doc.now_serving && doc.now_serving === latest.token_no;   // newest call
+    var emergency = doc.now_serving_priority === "emergency";
+    var next = dep.shared_queue ? dep.next_detail : doc.next_detail;
+    var statusBadge = CF.doctorStatusBadge(doc.status);
+    var boxCls = emergency ? "bg-light-emergency-container" : hot ? "bg-light-primary-container" : "bg-light-surface-container";
+    var txtCls = emergency ? "text-light-on-emergency-container" : hot ? "text-light-on-primary-container" : "text-light-on-surface";
+    return '<article class="bg-light-surface ' + (hot ? "border-2 border-light-primary shadow-sm" : "border border-light-outline") + ' rounded-lg p-gutter-lg flex flex-col gap-gutter-md h-full">' +
+      '<div class="flex items-center justify-between border-b border-light-outline pb-3 gap-gutter-sm">' +
+        '<div><h2 class="font-headline text-headline-md ' + (hot ? "text-light-primary" : "text-light-on-surface") + '">' + CF.esc((doc.room + " — " + doc.name).toUpperCase()) + "</h2>" +
+        '<p class="font-label text-label-md text-light-on-surface-variant">' + CF.esc(dep.shared_queue ? dep.name + " • Shared Queue" : dep.name) + "</p></div>" + statusBadge + "</div>" +
+      '<div class="' + boxCls + ' rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md">' +
+        '<div><span class="font-label text-label-md ' + txtCls + '">' + (emergency ? "NOW SERVING • EMERGENCY" : "NOW SERVING") + "</span>" +
+        '<p class="font-display text-token-display ' + txtCls + ' tabular-nums">' + CF.esc(doc.now_serving || "—") + "</p></div>" +
+        (doc.now_serving
+          ? '<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full ' + (hot ? "bg-light-primary text-light-on-primary" : "bg-light-surface border border-light-outline text-light-on-surface") + ' font-label text-label-sm"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">campaign</span><span>Proceed to ' + CF.esc(doc.room) + "</span></span>"
+          : '<span class="font-label text-label-md text-light-on-surface-variant">' + (doc.status === "available" ? "Ready" : doc.status === "break" ? "On a short break" : "Not consulting") + "</span>") +
+      "</div>" +
+      '<div class="flex flex-col gap-2"><span class="font-label text-label-sm text-light-on-surface-variant">' + (dep.shared_queue ? "UP NEXT (SHARED QUEUE)" : "UP NEXT") + "</span>" +
+        '<div class="grid grid-cols-3 gap-gutter-sm">' +
+          (next.length ? next.map(function (t) { return tokenTile(t, t.priority === "emergency"); }).join("")
+                       : '<div class="col-span-3 font-label text-label-md text-light-on-surface-variant p-3">Nobody waiting</div>') +
+        "</div></div></article>";
+  }
+
+  async function refresh() {
+    var data;
+    try { data = await CF.api("/api/display"); $("offline").hidden = true; }
+    catch (e) { $("offline").hidden = false; return; }
+    var latest = data.recent_calls[0];
+    var cards = [];
+    data.departments.forEach(function (dep) {
+      dep.doctors.forEach(function (doc) { if (doc.status !== "off" || doc.now_serving) cards.push(roomCard(dep, doc, latest)); });
+    });
+    $("rooms").innerHTML = cards.join("");
+    $("no-rooms").hidden = cards.length > 0;
+    $("recent").innerHTML = data.recent_calls.map(function (c, i) {
+      return '<span class="px-3 py-1 rounded-full ' + (i === 0 ? "bg-light-primary-container text-light-on-primary-container" : "bg-light-surface-container text-light-on-surface") +
+        ' font-label text-label-md tabular-nums">' + CF.esc(c.token_no + " → " + c.room) + "</span>";
+    }).join("") || '<span class="font-label text-label-md text-light-on-surface-variant">No calls yet today</span>';
+
+    // Voice: announce calls we haven't seen (the first load only remembers them).
+    var keys = data.recent_calls.map(function (c) { return c.id + "@" + c.called_at; });
+    if (seen && voiceOn) {
+      data.recent_calls.slice().reverse().forEach(function (c) {
+        if (seen.indexOf(c.id + "@" + c.called_at) === -1)
+          speak("Token " + spellToken(c.token_no) + ", please proceed to " + c.room + ".");
+      });
+    }
+    seen = keys;
+  }
+
+  CF.poll(refresh, 3000);
+</script>
+{% endblock %}

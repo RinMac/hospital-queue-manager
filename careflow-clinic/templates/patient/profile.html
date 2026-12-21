@@ -1,0 +1,42 @@
+{% extends "patient/_layout.html" %}
+{% block title %}Profile — CareFlow Clinic{% endblock %}
+{% set input_cls = "w-full rounded border border-light-outline-strong bg-light-surface px-3 py-2 text-body-md text-light-on-surface focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary focus:outline-none" %}
+{% block content %}
+<div class="flex flex-col gap-1">
+  <h1 class="font-headline text-headline-lg text-light-on-surface">My Profile</h1>
+  <p class="font-body text-body-md text-light-on-surface-variant">Signed in as {{ user.email }} • <span id="code"></span></p>
+</div>
+<form id="p-form" class="bg-light-surface border border-light-outline rounded-lg p-gutter-md flex flex-col gap-3">
+  <label class="flex flex-col gap-1"><span class="font-label text-label-md text-light-on-surface">Full Name</span>
+    <input id="p-name" required maxlength="100" class="{{ input_cls }}"></label>
+  <div class="grid grid-cols-2 gap-3">
+    <label class="flex flex-col gap-1"><span class="font-label text-label-md text-light-on-surface">Phone Number</span>
+      <input id="p-phone" type="tel" inputmode="numeric" class="{{ input_cls }} tabular-nums"></label>
+    <label class="flex flex-col gap-1"><span class="font-label text-label-md text-light-on-surface">Age</span>
+      <input id="p-age" type="number" min="0" max="130" class="{{ input_cls }} tabular-nums"></label>
+  </div>
+  <label class="flex flex-col gap-1"><span class="font-label text-label-md text-light-on-surface">Gender</span>
+    <select id="p-gender" class="{{ input_cls }}"><option value="">Prefer not to say</option><option>Male</option><option>Female</option><option>Other</option></select></label>
+  <p id="p-error" hidden role="alert" class="px-3 py-2 rounded bg-light-emergency-container text-light-on-emergency-container font-label text-label-md"></p>
+  <button type="submit" class="w-full inline-flex items-center justify-center gap-2 px-gutter-md py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary font-label text-label-lg">Save Changes</button>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  function fill(p) {
+    $("code").textContent = "Patient ID " + p.patient_code;
+    $("p-name").value = p.name; $("p-phone").value = p.phone || ""; $("p-age").value = p.age == null ? "" : p.age;
+    $("p-gender").value = p.gender || "";
+  }
+  CF.api("/api/my/profile").then(fill);
+  $("p-form").addEventListener("submit", async function (e) {
+    e.preventDefault(); $("p-error").hidden = true;
+    var phone = $("p-phone").value.replace(/\D/g, ""); if (phone.length === 12 && phone.indexOf("91") === 0) phone = phone.slice(2);
+    try {
+      fill(await CF.api("/api/my/profile", { method: "PATCH", body: { name: $("p-name").value, phone: phone, age: $("p-age").value, gender: $("p-gender").value } }));
+      CF.toast("Profile saved");
+    } catch (err) { $("p-error").textContent = err.message; $("p-error").hidden = false; }
+  });
+</script>
+{% endblock %}

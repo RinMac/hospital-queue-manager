@@ -1,0 +1,84 @@
+{# Medical notes dialog, used by the doctor console and reception.
+   CFNotes.open(token, {handoff: true|false, onSaved: fn}) #}
+{% set n_input = "w-full rounded border border-light-outline-strong bg-light-surface px-3 py-2 text-body-md text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none" %}
+<div id="notes-modal" hidden class="fixed inset-0 z-50 bg-light-on-surface/40 flex items-center justify-center p-gutter-md">
+  <form id="notes-form" class="bg-light-surface border border-light-outline rounded-lg max-w-xl w-full p-gutter-lg shadow-sm flex flex-col gap-gutter-md max-h-[95vh] overflow-y-auto">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h3 class="font-headline text-headline-md text-light-on-surface">Medical Notes</h3>
+        <p id="notes-who" class="font-label text-label-md text-light-on-surface-variant"></p>
+      </div>
+      <button type="button" onclick="CFNotes.close()" aria-label="Close" class="p-1 rounded text-light-on-surface-variant hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+      </button>
+    </div>
+    <p id="notes-handoff-msg" hidden class="px-3 py-2 rounded bg-light-waiting-container text-light-on-waiting-container font-label text-label-md"></p>
+    <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Diagnosis</span>
+      <textarea id="notes-diagnosis" rows="2" maxlength="2000" placeholder="e.g. Viral fever" class="{{ n_input }}"></textarea></label>
+    <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Prescription</span>
+      <textarea id="notes-prescription" rows="3" maxlength="2000" placeholder="e.g. Paracetamol 500 mg, 1 tablet 3 times a day for 3 days" class="{{ n_input }}"></textarea></label>
+    <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Advice / Follow-up</span>
+      <textarea id="notes-advice" rows="2" maxlength="2000" placeholder="e.g. Rest, plenty of fluids. Come back in 5 days if the fever continues." class="{{ n_input }}"></textarea></label>
+    <p class="font-label text-label-sm text-light-on-surface-variant">The patient can read these notes in their app under My Visits.</p>
+
+    <div id="notes-handoff-box" hidden class="rounded border border-light-outline bg-light-surface-dim p-3 flex flex-col gap-2">
+      <label class="flex flex-col gap-1.5"><span class="font-label text-label-md text-light-on-surface">Or let reception type them in</span>
+        <input id="notes-handoff-text" maxlength="500" placeholder="Message for reception, e.g. prescription is on the paper slip" class="{{ n_input }}"></label>
+      <button type="button" onclick="CFNotes.handoff()" class="self-start inline-flex items-center gap-1.5 px-3 py-2 rounded border border-light-outline-strong text-light-primary hover:bg-light-primary-container font-label text-label-md">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">forward_to_inbox</span>Send to Reception</button>
+    </div>
+
+    <p id="notes-error" hidden role="alert" class="px-3 py-2 rounded bg-light-emergency-container text-light-on-emergency-container font-label text-label-md"></p>
+    <div class="flex justify-end gap-gutter-sm">
+      <button type="button" onclick="CFNotes.close()" class="px-gutter-md py-2 rounded border border-light-outline-strong text-light-on-surface font-label text-label-md">Cancel</button>
+      <button type="submit" class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary font-label text-label-md">Save Notes</button>
+    </div>
+  </form>
+</div>
+<script>
+window.CFNotes = (function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var token = null, opts = {};
+  function err(m) { $("notes-error").textContent = m; $("notes-error").hidden = !m; }
+  async function open(t, o) {
+    token = t; opts = o || {}; err("");
+    $("notes-who").textContent = t.token_no + " • " + t.patient_name + (t.doctor_name ? " • " + t.doctor_name : "");
+    var n = t.note;
+    try { n = await CF.api("/api/tokens/" + t.id + "/notes"); } catch (e) {}
+    ["diagnosis", "prescription", "advice"].forEach(function (f) { $("notes-" + f).value = (n && n[f]) || ""; });
+    $("notes-handoff-msg").hidden = !(n && n.pending_reception);
+    $("notes-handoff-msg").textContent = n && n.pending_reception
+      ? "From " + (n.written_by || "the doctor") + ": " + (n.handoff_note || "please type in the notes for this visit") : "";
+    $("notes-handoff-box").hidden = !opts.handoff;
+    $("notes-handoff-text").value = (n && n.handoff_note) || "";
+    $("notes-modal").hidden = false;
+    $("notes-diagnosis").focus();
+  }
+  function close() { $("notes-modal").hidden = true; token = null; }
+  async function handoff() {
+    try {
+      await CF.api("/api/tokens/" + token.id + "/notes/handoff", { method: "POST", body: { message: $("notes-handoff-text").value } });
+      CF.toast("Sent to reception: they will type in the notes for " + token.token_no);
+      close(); if (opts.onSaved) opts.onSaved();
+    } catch (e) { err(e.message); }
+  }
+  $("notes-form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    try {
+      await CF.api("/api/tokens/" + token.id + "/notes", { method: "PUT", body: {
+        diagnosis: $("notes-diagnosis").value, prescription: $("notes-prescription").value,
+        advice: $("notes-advice").value } });
+      CF.toast("Notes saved for " + token.token_no);
+      close(); if (opts.onSaved) opts.onSaved();
+    } catch (e2) { err(e2.message); }
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("notes-modal").hidden) close(); });
+  // Short label for a note's state, for tables
+  function badge(note) {
+    if (!note) return '<span class="font-label text-label-sm text-light-on-surface-variant">No notes</span>';
+    if (note.pending_reception) return '<span class="inline-flex px-2 py-0.5 rounded-full bg-light-waiting-container text-light-on-waiting-container font-label text-label-sm">With reception</span>';
+    return '<span class="inline-flex px-2 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">Notes added</span>';
+  }
+  return { open: open, close: close, handoff: handoff, badge: badge };
+})();
+</script>

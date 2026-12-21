@@ -1,0 +1,250 @@
+{% extends "reception/_layout.html" %}
+{% block title %}Receptionist — Patient Registration{% endblock %}
+{% set input_cls = "w-full rounded border border-light-outline-strong bg-light-surface px-3 py-2 text-body-md text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none" %}
+{% block content %}
+<div>
+  <h1 class="font-headline text-headline-lg text-light-on-surface">Patient Registration &amp; Token Generation</h1>
+  <p class="font-body text-body-md text-light-on-surface-variant mt-1">
+    Register walk-in patients and generate a QR tracking token.
+  </p>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+  <!-- Registration Form -->
+  <section class="lg:col-span-7 bg-light-surface border border-light-outline rounded-lg p-gutter-lg">
+    <div class="flex items-center justify-between mb-gutter-md gap-gutter-sm">
+      <h2 class="font-headline text-headline-md text-light-on-surface">Patient Details</h2>
+      <span id="returning" hidden class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm"></span>
+    </div>
+    <form id="reg-form" class="flex flex-col gap-gutter-md" novalidate>
+      <input type="hidden" id="reg-patient-id">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+        <label class="flex flex-col gap-1.5 sm:col-span-2">
+          <span class="font-label text-label-md text-light-on-surface">Patient Name</span>
+          <input id="reg-name" type="text" placeholder="Enter patient full name" required maxlength="100" autocomplete="off" class="{{ input_cls }}">
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-light-on-surface">Phone Number</span>
+          <input id="reg-phone" type="tel" inputmode="numeric" placeholder="98000 00000" class="{{ input_cls }} tabular-nums">
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-light-on-surface">Age</span>
+          <input id="reg-age" type="number" min="0" max="130" placeholder="Years" class="{{ input_cls }} tabular-nums">
+        </label>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-light-on-surface">Gender</span>
+          <select id="reg-gender" class="{{ input_cls }}">
+            <option value="">Prefer not to say</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-light-on-surface">Priority</span>
+          <select id="reg-priority" class="{{ input_cls }}">
+            <option value="normal">Normal (60+ becomes Senior)</option>
+            <option value="senior">Senior</option>
+            <option value="emergency">Emergency</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1.5 sm:col-span-2">
+          <span class="font-label text-label-md text-light-on-surface">Select Doctor</span>
+          <select id="reg-doctor" class="{{ input_cls }}"></select>
+        </label>
+      </div>
+
+      <p id="reg-error" hidden role="alert" class="px-3 py-2 rounded bg-light-emergency-container text-light-on-emergency-container font-label text-label-md"></p>
+
+      <div class="pt-gutter-sm border-t border-light-outline flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+        <span class="font-label text-label-sm text-light-on-surface-variant">Queue numbering restarts at 001 daily.</span>
+        <button id="reg-submit" type="submit" class="shrink-0 inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">qr_code_2</span>
+          <span class="font-label text-label-lg">Generate Digital Token</span>
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Generated Token & QR Card -->
+  <aside class="lg:col-span-5 bg-light-surface border border-light-outline rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+    <div class="flex items-center justify-between">
+      <h2 class="font-headline text-headline-md text-light-on-surface">Generated Token</h2>
+      <span id="out-status"></span>
+    </div>
+
+    <div id="out-empty" class="rounded-lg border border-dashed border-light-outline-strong p-gutter-lg text-center">
+      <span class="material-symbols-outlined text-[32px] text-light-on-surface-variant" aria-hidden="true">confirmation_number</span>
+      <p class="font-body text-body-md text-light-on-surface-variant mt-2">The token and its QR code appear here after you register a patient.</p>
+    </div>
+
+    <div id="out-card" hidden class="flex flex-col gap-gutter-md">
+      <div class="bg-light-primary-container rounded-lg p-gutter-md flex items-center justify-between gap-gutter-md">
+        <div>
+          <span id="out-kind" class="font-label text-label-sm text-light-on-primary-container">QUEUE TOKEN</span>
+          <p id="out-token" class="font-display text-token-display text-light-on-primary-container tabular-nums"></p>
+          <p id="out-dept" class="font-label text-label-md text-light-on-surface-variant"></p>
+        </div>
+        <div class="w-28 h-28 bg-light-surface border border-light-outline rounded p-1.5 flex items-center justify-center shrink-0">
+          <img id="out-qr" alt="Patient tracking QR code" class="w-full h-full">
+        </div>
+      </div>
+
+      <dl class="grid grid-cols-2 gap-gutter-md py-2 border-y border-light-outline">
+        <div>
+          <dt class="font-label text-label-sm text-light-on-surface-variant">Assigned Doctor</dt>
+          <dd id="out-doctor" class="font-label text-label-lg text-light-on-surface mt-0.5"></dd>
+        </div>
+        <div>
+          <dt class="font-label text-label-sm text-light-on-surface-variant">Consultation Room</dt>
+          <dd id="out-room" class="font-label text-label-lg text-light-on-surface mt-0.5"></dd>
+        </div>
+        <div>
+          <dt class="font-label text-label-sm text-light-on-surface-variant">Estimated Wait (Approx.)</dt>
+          <dd id="out-wait" class="font-label text-label-lg text-light-primary mt-0.5 tabular-nums"></dd>
+        </div>
+        <div>
+          <dt class="font-label text-label-sm text-light-on-surface-variant">Patients Ahead</dt>
+          <dd id="out-ahead" class="font-label text-label-lg text-light-on-surface mt-0.5 tabular-nums"></dd>
+        </div>
+      </dl>
+
+      <div class="flex flex-col gap-1.5">
+        <span class="font-label text-label-sm text-light-on-surface-variant">Secure Patient Tracking Link</span>
+        <div class="flex items-center gap-2 bg-light-surface-dim border border-light-outline rounded px-3 py-2">
+          <span class="material-symbols-outlined text-[16px] text-light-primary shrink-0" aria-hidden="true">link</span>
+          <span id="out-link" class="font-label text-label-sm text-light-on-surface truncate"></span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-gutter-sm">
+        <a id="out-preview" target="_blank" class="inline-flex items-center justify-center gap-2 px-gutter-md py-2 rounded border border-light-outline-strong bg-light-surface text-light-primary hover:bg-light-primary-container font-label text-label-md transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">smartphone</span>
+          <span>Preview Patient View</span>
+        </a>
+        <button type="button" onclick="window.print()" class="inline-flex items-center justify-center gap-2 px-gutter-md py-2 rounded border border-light-outline-strong bg-light-surface text-light-primary hover:bg-light-primary-container font-label text-label-md transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">print</span>
+          <span>Print Slip</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+  /* Print Slip: print only the token card */
+  @media print {
+    body * { visibility: hidden; }
+    #out-card, #out-card * { visibility: visible; }
+    #out-card { position: absolute; left: 0; top: 0; width: 100%; }
+    #out-card a, #out-card button { display: none; }
+  }
+</style>
+<script>
+  var form = document.getElementById("reg-form");
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Doctor choices: a shared type (General) is one option; specialists are listed by name.
+  async function loadDoctors() {
+    var deps = await CF.api("/api/departments");
+    updateHeader(deps);
+    var opts = [];
+    deps.forEach(function (d) {
+      var onDuty = d.doctors.filter(function (x) { return x.status !== "off"; });
+      if (d.shared_queue) {
+        opts.push('<option value="dep:' + d.id + '"' + (onDuty.length ? "" : " disabled") + '>' + CF.esc(d.name) +
+          ' — shared queue (' + CF.esc(onDuty.map(function (x) { return x.name; }).join(", ") || "no doctor on duty") +
+          ') • ' + d.waiting_count + ' waiting</option>');
+      } else {
+        if (d.doctors.length > 1)
+          opts.push('<option value="dep:' + d.id + '">' + CF.esc(d.name) + ' — least busy doctor</option>');
+        d.doctors.forEach(function (x) {
+          opts.push('<option value="doc:' + x.id + ':' + d.id + '"' + (x.status === "off" ? " disabled" : "") + '>' +
+            CF.esc(x.name) + ' — ' + CF.esc(d.name) + ' (' + CF.esc(x.room) + ')' +
+            (x.status === "break" ? " • on break" : x.status === "off" ? " • off" : "") +
+            ' • ' + x.waiting_count + ' waiting</option>');
+        });
+      }
+    });
+    $("reg-doctor").innerHTML = opts.join("") || '<option value="">No doctors registered yet</option>';
+  }
+
+  // Returning patient: /reception/register?patient_id=12 pre-fills the form.
+  async function prefill() {
+    var pid = new URLSearchParams(location.search).get("patient_id");
+    if (!pid) return;
+    var found = (await CF.api("/api/patients?q=PT-" + encodeURIComponent(pid)))
+      .filter(function (p) { return String(p.id) === pid; })[0];
+    if (!found) return;
+    $("reg-patient-id").value = found.id;
+    $("reg-name").value = found.name;
+    $("reg-phone").value = found.phone || "";
+    $("reg-age").value = found.age == null ? "" : found.age;
+    $("reg-gender").value = found.gender || "";
+    $("returning").textContent = "Returning patient • " + found.patient_code;
+    $("returning").hidden = false;
+  }
+
+  function cleanPhone(v) {
+    var d = String(v || "").replace(/\D/g, "");
+    if (d.length === 12 && d.indexOf("91") === 0) d = d.slice(2);   // +91 prefix
+    return d;
+  }
+
+  function showToken(t) {
+    $("out-empty").hidden = true;
+    $("out-card").hidden = false;
+    $("out-status").innerHTML = CF.statusBadge(t.status);
+    $("out-kind").textContent = (t.shared_queue ? "SHARED QUEUE TOKEN" : "DOCTOR QUEUE TOKEN") +
+      (t.priority !== "normal" ? " • " + t.priority.toUpperCase() : "");
+    $("out-token").textContent = t.token_no;
+    $("out-dept").textContent = t.department_name + (t.patient_gender ? " • " + t.patient_gender : "");
+    $("out-qr").src = "/qr/" + encodeURIComponent(t.public_code) + ".svg";
+    $("out-doctor").textContent = CF.doctorText(t);
+    $("out-room").textContent = t.room || "Shown when called";
+    $("out-wait").textContent = CF.waitText(t.eta_min);
+    $("out-ahead").textContent = t.people_ahead;
+    $("out-link").textContent = t.track_url;
+    $("out-preview").href = "/t/" + encodeURIComponent(t.public_code);
+  }
+
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    $("reg-error").hidden = true;
+    var choice = $("reg-doctor").value.split(":");
+    var body = {
+      name: $("reg-name").value,
+      phone: cleanPhone($("reg-phone").value),
+      age: $("reg-age").value,
+      gender: $("reg-gender").value,
+      priority: $("reg-priority").value,
+      department_id: choice[0] === "doc" ? choice[2] : choice[1],
+    };
+    if (choice[0] === "doc") body.doctor_id = choice[1];
+    if ($("reg-patient-id").value) body.patient_id = $("reg-patient-id").value;
+    $("reg-submit").disabled = true;
+    try {
+      var t = await CF.api("/api/tokens", { method: "POST", body: body });
+      showToken(t);
+      CF.toast("Token " + t.token_no + " created");
+      form.reset();
+      $("reg-patient-id").value = "";
+      $("returning").hidden = true;
+      history.replaceState(null, "", location.pathname);
+      loadDoctors();
+    } catch (err) {
+      $("reg-error").textContent = err.message;
+      $("reg-error").hidden = false;
+    } finally {
+      $("reg-submit").disabled = false;
+    }
+  });
+
+  loadDoctors().then(prefill).catch(function (e) { CF.toast(e.message, "error"); });
+</script>
+{% endblock %}

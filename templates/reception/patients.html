@@ -1,0 +1,79 @@
+{% extends "reception/_layout.html" %}
+{% block title %}Receptionist — Patient Directory{% endblock %}
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+  <div>
+    <h1 class="font-headline text-headline-lg text-light-on-surface">Patient Directory</h1>
+    <p class="font-body text-body-md text-light-on-surface-variant mt-1">
+      Search by name, phone number, Patient ID or email. Click a patient to see their details and visits.
+    </p>
+  </div>
+  <a href="{{ url_for('pages.reception_register') }}" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-secondary font-label text-label-lg transition-colors duration-state-change">
+    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span>
+    <span>Register New Patient</span>
+  </a>
+</div>
+
+<!-- Search Bar -->
+<div class="max-w-md">
+  <label class="flex flex-col gap-1.5">
+    <span class="font-label text-label-md text-light-on-surface">Search Directory</span>
+    <div class="relative flex items-center">
+      <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none">search</span>
+      <input id="dir-search" type="search" placeholder="Search by patient name, phone, or PT-0042" autocomplete="off" class="w-full rounded border border-light-outline-strong bg-light-surface pl-9 pr-3 py-2 text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none transition-colors duration-state-change">
+    </div>
+  </label>
+</div>
+
+<!-- Directory Table -->
+<div class="bg-light-surface border border-light-outline rounded-lg overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="w-full text-left border-collapse">
+      <thead class="bg-light-surface-container border-b border-light-outline">
+        <tr>
+          {% for h in ["Patient ID", "Patient Name", "Phone", "Age", "Previous Visit Date"] %}
+          <th scope="col" class="px-gutter-md py-3"><span class="font-label text-label-md text-light-on-surface-variant">{{ h }}</span></th>
+          {% endfor %}
+          <th scope="col" class="px-gutter-md py-3 text-right"><span class="font-label text-label-md text-light-on-surface-variant">Quick Action</span></th>
+        </tr>
+      </thead>
+      <tbody id="dir-tbody" class="divide-y divide-light-outline"></tbody>
+    </table>
+  </div>
+  <p id="dir-empty" hidden class="px-gutter-md py-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">No patients found.</p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var seq = 0;
+  async function search() {
+    var mine = ++seq;
+    var q = document.getElementById("dir-search").value;
+    var rows = await CF.api("/api/patients?q=" + encodeURIComponent(q));
+    if (mine !== seq) return;            // a newer search already started
+    document.getElementById("dir-tbody").innerHTML = rows.map(function (p) {
+      return '<tr onclick="openPatient(event,' + p.id + ')" tabindex="0" onkeydown="if(event.key===\'Enter\')openPatient(event,' + p.id + ')" title="Open patient details" class="cursor-pointer hover:bg-light-primary-container/40 focus:bg-light-primary-container/40 focus:outline-none transition-colors duration-state-change">' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-label text-label-lg text-light-primary tabular-nums">' + CF.esc(p.patient_code) + '</span></td>' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface">' + CF.esc(p.name) + '</span>' +
+          (p.account_email ? ' <span title="Has a patient account" class="ml-1 px-1.5 py-0.5 rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm">App</span>' : '') + '</td>' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface-variant tabular-nums">' + CF.esc(CF.phone(p.phone)) + '</span></td>' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface-variant tabular-nums">' + CF.esc(p.age == null ? "—" : p.age) + '</span></td>' +
+        '<td class="px-gutter-md py-3.5 whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface-variant tabular-nums">' + (p.last_visit ? CF.dateLabel(p.last_visit) : "No visits yet") + '</span></td>' +
+        '<td class="px-gutter-md py-3.5 text-right"><a href="/reception/register?patient_id=' + p.id + '" class="font-label text-label-sm text-light-primary hover:underline">Issue Token</a></td></tr>';
+    }).join("");
+    document.getElementById("dir-empty").hidden = rows.length > 0;
+  }
+  function openPatient(e, id) {
+    if (e.target.closest("a")) return;          // the Issue Token link does its own thing
+    location.href = "/reception/patients/" + id;
+  }
+  var t;
+  document.getElementById("dir-search").addEventListener("input", function () {
+    clearTimeout(t); t = setTimeout(search, 200);
+  });
+  CF.api("/api/departments").then(updateHeader);
+  // keep the list fresh (new sign-ups and visits show up on their own)
+  CF.poll(search, 10000);
+</script>
+{% endblock %}

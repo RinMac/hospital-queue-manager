@@ -1,0 +1,96 @@
+/* Tailwind config from the CareFlow (Stitch) design. Build the CSS with:
+ *   cd frontend-build && npm install && npm run build
+ * The built file static/css/app.css is committed, so running the app needs no Node. */
+const config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary-deep-teal': '#123F46',
+        'secondary-teal': '#1D6268',
+        'soft-mint': '#E5F3EF',
+        'mint-accent': '#CDE8DF',
+        'white': '#FFFFFF',
+        'main-background': '#F7F9F8',
+        'light-grey': '#F0F3F2',
+        'borders': '#E1E8E5',
+        'primary-text': '#243536',
+        'secondary-text': '#71817F',
+        'success': '#288568',
+        'waiting': '#E9A23B',
+        'emergency': '#D9534F',
+        'light-primary': '#123F46',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E5F3EF',
+        'light-on-primary-container': '#123F46',
+        'light-secondary': '#1D6268',
+        'light-on-secondary': '#FFFFFF',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F7F9F8',
+        'light-surface-container': '#F0F3F2',
+        'light-on-surface': '#243536',
+        'light-on-surface-variant': '#526160',
+        'light-outline': '#E1E8E5',
+        'light-outline-strong': '#B9CAC7',
+        'light-success-container': '#BBFFE2',
+        'light-on-success-container': '#00513C',
+        'light-waiting-container': '#FFEEDD',
+        'light-on-waiting-container': '#643F00',
+        'light-emergency-container': '#FFEDEB',
+        'light-on-emergency-container': '#8B191D',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'token-display': ['48px', { lineHeight: '52px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'token-display-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'headline-lg': ['26px', { lineHeight: '32px', letterSpacing: '-0.015em', fontWeight: '700' }],
+        'headline-md': ['19px', { lineHeight: '26px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.01em', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+config.content = ["../templates/**/*.html", "../static/js/**/*.js"];
+config.plugins = [require("@tailwindcss/forms"), require("@tailwindcss/container-queries")];
+module.exports = config;
